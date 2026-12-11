@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/AuthController.dart';
@@ -6,6 +7,7 @@ import '../../controllers/ProfileController.dart';
 import '../../models/OrderModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../navigation/main_shell.dart';
 
 /// Halaman daftar pesanan (Pembelian / Penjualan).
 class OrdersScreen extends StatefulWidget {
@@ -21,6 +23,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   String? get _userId => ProfileController.instance.currentUser.id;
 
+  /// Indeks tab Transaksi di navbar; dipakai untuk memuat ulang daftar setiap
+  /// kali tab dibuka (IndexedStack tidak membangun ulang halaman).
+  static const int _ordersTabIndex = 3;
+  ValueListenable<int>? _tabIndex;
+
   @override
   void initState() {
     super.initState();
@@ -30,6 +37,26 @@ class _OrdersScreenState extends State<OrdersScreen> {
     // Tab Transaksi dibangun oleh IndexedStack sejak awal; jangan memanggil
     // API saat masih guest agar tidak memicu 401.
     if (!AuthController.instance.isGuest) _controller.load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final notifier = MainShellScope.maybeOf(context)?.tabIndex;
+    if (notifier != _tabIndex) {
+      _tabIndex?.removeListener(_onTabChanged);
+      _tabIndex = notifier;
+      _tabIndex?.addListener(_onTabChanged);
+    }
+  }
+
+  /// Muat ulang diam-diam saat tab Transaksi dibuka kembali, mis. setelah
+  /// penjual menerima tawaran dari layar chat.
+  void _onTabChanged() {
+    if (_tabIndex?.value != _ordersTabIndex) return;
+    if (AuthController.instance.isGuest) return;
+    _controller.refresh();
+    OrderController.instance.refresh();
   }
 
   void _onRoleChanged() {
@@ -43,6 +70,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   @override
   void dispose() {
+    _tabIndex?.removeListener(_onTabChanged);
     AuthController.instance.role.removeListener(_onRoleChanged);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();

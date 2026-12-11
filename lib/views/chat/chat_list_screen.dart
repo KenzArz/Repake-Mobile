@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/AuthController.dart';
@@ -8,6 +9,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/navigation_helper.dart';
 import '../auth/login_popup.dart';
+import '../navigation/main_shell.dart';
 import '../navigation/top_appBar.dart';
 import 'chat_room_screen.dart';
 
@@ -38,6 +40,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   ChatFilter _selectedFilter = ChatFilter.all;
 
+  /// Indeks tab Chat di navbar. Dipakai untuk menyegarkan daftar setiap kali
+  /// tab dibuka, karena IndexedStack tidak membangun ulang halaman.
+  static const int _chatTabIndex = 4;
+  ValueListenable<int>? _tabIndex;
+
   String get _currentUserId => ProfileController.instance.currentUser.id;
 
   @override
@@ -57,6 +64,25 @@ class _ChatListScreenState extends State<ChatListScreen> {
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final notifier = MainShellScope.maybeOf(context)?.tabIndex;
+    if (notifier != _tabIndex) {
+      _tabIndex?.removeListener(_onTabChanged);
+      _tabIndex = notifier;
+      _tabIndex?.addListener(_onTabChanged);
+    }
+  }
+
+  /// Segarkan daftar percakapan saat tab Chat dibuka kembali (mis. setelah
+  /// chat baru dibuat dari halaman detail produk).
+  void _onTabChanged() {
+    if (_tabIndex?.value != _chatTabIndex) return;
+    if (AuthController.instance.isGuest) return;
+    _controller.refreshList();
+  }
+
   void _onRoleChanged() {
     if (AuthController.instance.isGuest) {
       _controller.resetList();
@@ -67,6 +93,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   @override
   void dispose() {
+    _tabIndex?.removeListener(_onTabChanged);
     AuthController.instance.role.removeListener(_onRoleChanged);
     _scrollController.dispose();
     super.dispose();
