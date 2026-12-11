@@ -4,13 +4,12 @@ import '../../controllers/AuthController.dart';
 import '../../controllers/HomeController.dart';
 import '../../controllers/ProfileController.dart';
 import '../../core/api_exception.dart';
-import '../../models/CodAreaModel.dart';
 import '../../models/ProductModel.dart';
-import '../../repositories/cod_area_repository.dart';
 import '../../repositories/favorite_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/navigation_helper.dart';
+import '../widgets/location_picker_sheet.dart';
 import '../auth/login_popup.dart';
 import '../navigation/top_appBar.dart';
 import '../product/widgets/product_card.dart';
@@ -58,56 +57,21 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _pickLocation() async {
-    List<CodAreaModel> areas;
-    try {
-      areas = await CodAreaRepository().fetchAll();
-    } catch (_) {
-      areas = CodAreaRepository.fallback;
-    }
-    if (!mounted) return;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.surfaceElevated,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-              child: Text('Pilih Lokasi', style: AppTextStyles.h5()),
-            ),
-            ListTile(
-              leading: const Icon(Icons.public),
-              title: const Text('Semua Lokasi'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                HomeController.instance.clearLocation();
-                HomeController.instance.load(force: true);
-              },
-            ),
-            const Divider(height: 1),
-            for (final area in areas)
-              ListTile(
-                leading: const Icon(Icons.place_outlined),
-                title: Text(area.name),
-                subtitle: area.city.isEmpty ? null : Text(area.city),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  HomeController.instance.setLocation(
-                    kota: area.city,
-                    lat: area.lat,
-                    lng: area.lng,
-                  );
-                },
-              ),
-          ],
-        ),
-      ),
+    await showLocationPickerSheet(
+      context,
+      selectedLabel: HomeController.instance.kota,
+      onSelected: (area) {
+        if (area == null) {
+          HomeController.instance.clearLocation();
+          HomeController.instance.load(force: true);
+          return;
+        }
+        HomeController.instance.setLocation(
+          kota: area.city,
+          lat: area.lat,
+          lng: area.lng,
+        );
+      },
     );
   }
 

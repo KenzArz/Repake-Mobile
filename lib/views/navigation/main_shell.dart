@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
@@ -36,10 +37,15 @@ class MainShellScope extends InheritedWidget {
   const MainShellScope({
     super.key,
     required this.selectTab,
+    required this.tabIndex,
     required super.child,
   });
 
   final void Function(int index) selectTab;
+
+  /// Indeks tab aktif. Halaman bisa mendengarkannya untuk memuat ulang data
+  /// saat tabnya dibuka kembali (mis. daftar Favorit).
+  final ValueListenable<int> tabIndex;
 
   static MainShellScope? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<MainShellScope>();
@@ -72,6 +78,13 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  final ValueNotifier<int> _indexNotifier = ValueNotifier<int>(0);
+
+  @override
+  void dispose() {
+    _indexNotifier.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -88,6 +101,7 @@ class _MainShellState extends State<MainShell> {
       return;
     }
     setState(() => _index = index);
+    _indexNotifier.value = index;
   }
 
   @override
@@ -97,6 +111,7 @@ class _MainShellState extends State<MainShell> {
 
     return MainShellScope(
       selectTab: _select,
+      tabIndex: _indexNotifier,
       child: Scaffold(
         // IndexedStack menjaga posisi scroll & isi form tiap tab.
         body: IndexedStack(index: _index, children: widget.pages),

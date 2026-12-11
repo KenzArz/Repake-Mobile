@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../controllers/AuthController.dart';
 import '../../controllers/ProfileController.dart';
@@ -9,6 +10,7 @@ import '../../repositories/chat_repository.dart';
 import '../../repositories/favorite_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../admin/admin_dashboard_screen.dart';
 import '../chat/chat_room_screen.dart';
 import '../product/product_detail.dart';
 import '../product/widgets/product_card.dart';
@@ -268,25 +270,45 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
               ),
             ),
             actions: [
-              IconButton(
-                icon: const Icon(
-                  Icons.edit_outlined,
-                  color: AppColors.textPrimary,
+              if (isSelf)
+                IconButton(
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    color: AppColors.textPrimary,
+                  ),
+                  tooltip: 'Edit Profil',
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const EditProfileScreen(),
+                      ),
+                    );
+                    // TIDAK PERLU setState - ProfileController.notifyListeners() sudah handle rebuild
+                  },
                 ),
-                tooltip: 'Edit Profil',
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const EditProfileScreen(),
-                    ),
-                  );
-                  // TIDAK PERLU setState - ProfileController.notifyListeners() sudah handle rebuild
-                },
-              ),
               IconButton(
                 icon: const Icon(Icons.share, color: AppColors.textPrimary),
-                onPressed: () {
+                onPressed: () async {
+                  final sellerKey = widget.sellerId ??
+                      (_sellerController.id.isNotEmpty
+                          ? _sellerController.id
+                          : null);
+                  if (sellerKey == null || sellerKey.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Tautan profil tidak tersedia.'),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                    return;
+                  }
+                  await Clipboard.setData(
+                    ClipboardData(
+                      text: 'https://repake.dpdns.org/penjual/$sellerKey',
+                    ),
+                  );
+                  if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text('Tautan profil $displayName disalin!'),
@@ -351,11 +373,15 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                               children: [
                                 Row(
                                   children: [
-                                    Text(
-                                      displayName,
-                                      style: AppTextStyles.h5().copyWith(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.bold,
+                                    Flexible(
+                                      child: Text(
+                                        displayName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextStyles.h5().copyWith(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 6),
@@ -565,6 +591,36 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                     ],
                   ),
                 ),
+                if (isSelf && AuthController.instance.isAdmin)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.charcoal,
+                          side: const BorderSide(color: AppColors.neutral400),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AdminDashboardScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.dashboard_outlined, size: 18),
+                        label: Text(
+                          'Dashboard Admin',
+                          style: AppTextStyles.label().copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 // Header Daftar Produk
                 Padding(
@@ -592,7 +648,51 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                   ),
                 ),
                 // Grid Produk Penjual (2 Kolom Menggunakan ProductCard Sesuai Desain PDF)
-                Padding(
+                if (_sellerProducts.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 36,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceElevated,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.neutral200),
+                      ),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.inventory_2_outlined,
+                            size: 40,
+                            color: AppColors.neutral400,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Belum ada produk',
+                            style: AppTextStyles.h5().copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            isSelf
+                                ? 'Produk yang kamu jual akan tampil di sini.'
+                                : '$displayName belum menjual produk.',
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.caption().copyWith(
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Column(
                     children: [

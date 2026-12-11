@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/AuthController.dart';
@@ -15,7 +16,11 @@ import '../product/widgets/product_options_sheet.dart';
 /// Halaman Favorite - Menampilkan daftar produk yang sudah di-favorite user.
 /// Layout menggunakan grid 2 kolom yang KONSISTEN dengan landing page (home_screen).
 class FavoriteScreen extends StatefulWidget {
-  const FavoriteScreen({super.key});
+  const FavoriteScreen({super.key, this.tabIndex = 1});
+
+  /// Indeks tab Favorit di navbar. Dipakai untuk memuat ulang daftar setiap
+  /// kali tab dibuka, karena IndexedStack tidak membangun ulang halaman.
+  final int tabIndex;
 
   @override
   State<FavoriteScreen> createState() => _FavoriteScreenState();
@@ -31,6 +36,8 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
 
   String _query = '';
 
+  ValueListenable<int>? _tabIndex;
+
   @override
   void initState() {
     super.initState();
@@ -40,6 +47,25 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
     } else {
       _controller.load();
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final notifier = MainShellScope.maybeOf(context)?.tabIndex;
+    if (notifier != _tabIndex) {
+      _tabIndex?.removeListener(_onTabChanged);
+      _tabIndex = notifier;
+      _tabIndex?.addListener(_onTabChanged);
+    }
+  }
+
+  /// Muat ulang favorit saat tab ini dibuka (mis. setelah menekan hati di
+  /// beranda atau katalog).
+  void _onTabChanged() {
+    if (_tabIndex?.value != widget.tabIndex) return;
+    if (AuthController.instance.isGuest) return;
+    _controller.load(silent: true);
   }
 
   void _onRoleChanged() {
@@ -52,6 +78,7 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
 
   @override
   void dispose() {
+    _tabIndex?.removeListener(_onTabChanged);
     AuthController.instance.role.removeListener(_onRoleChanged);
     _controller.dispose();
     _scrollController.dispose();
@@ -95,16 +122,25 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
     if (isStillFavorite) return;
 
     // Show snackbar feedback dengan undo action
-    ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
       SnackBar(
         content: Text(
           '💔 Produk dihapus dari Favorit',
-          style: AppTextStyles.body().copyWith(fontWeight: FontWeight.w600),
+          style: AppTextStyles.body().copyWith(
+            color: AppColors.textOnDark,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         backgroundColor: AppColors.charcoal,
         behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        duration: const Duration(seconds: 3),
+        duration: const Duration(seconds: 4),
+        // Flutter 3.50 membuat SnackBar dengan action persisten secara default;
+        // paksa tetap menutup otomatis agar tidak menutupi konten.
+        persist: false,
         action: SnackBarAction(
           label: 'BATAL',
           textColor: AppColors.lime,
