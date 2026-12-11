@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../models/CategoryModel.dart';
 import '../../../../theme/app_colors.dart';
@@ -50,17 +51,7 @@ class _CategoryItem extends StatelessWidget {
             CircleAvatar(
               radius: 32,
               backgroundColor: AppColors.neutral200,
-              backgroundImage:
-                  category.iconUrl != null && category.iconUrl!.isNotEmpty
-                      ? NetworkImage(category.iconUrl!)
-                      : null,
-              child: category.iconUrl == null || category.iconUrl!.isEmpty
-                  ? Icon(
-                      Icons.category_outlined,
-                      size: 28,
-                      color: AppColors.neutral500,
-                    )
-                  : null,
+              child: _buildIcon(),
             ),
             const SizedBox(height: 8),
             Text(
@@ -73,6 +64,39 @@ class _CategoryItem extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  /// Ikon kategori: SVG (dari API) dirender via `flutter_svg`; URL raster
+  /// lewat `NetworkImage`; tanpa URL → ikon fallback.
+  Widget _buildIcon() {
+    final url = category.iconUrl;
+    if (url == null || url.isEmpty) {
+      return const Icon(
+        Icons.category_outlined,
+        size: 28,
+        color: AppColors.neutral500,
+      );
+    }
+    if (url.toLowerCase().endsWith('.svg')) {
+      return ClipOval(
+        child: SvgPicture.network(
+          url,
+          width: 64,
+          height: 64,
+          fit: BoxFit.cover,
+          placeholderBuilder: (_) => const Icon(
+            Icons.category_outlined,
+            size: 28,
+            color: AppColors.neutral500,
+          ),
+        ),
+      );
+    }
+    return CircleAvatar(
+      radius: 32,
+      backgroundColor: AppColors.neutral200,
+      backgroundImage: NetworkImage(url),
     );
   }
 }

@@ -7,7 +7,11 @@ import 'views/navigation/admin_navbar.dart';
 import 'views/navigation/user_navbar.dart';
 import 'views/splash/splash_screen.dart';
 
-void main() => runApp(const MyApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AuthController.instance.bootstrap();
+  runApp(const MyApp());
+}
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -22,9 +26,6 @@ class MyApp extends StatelessWidget {
   }
 }
 
-/// Pre-building approach untuk zero stuck transition.
-/// Trade-off: Sedikit lebih banyak memory usage untuk UX yang sempurna.
-/// FIXED: Menambahkan ValueListenableBuilder untuk reactive role changes.
 class _AppWrapper extends StatefulWidget {
   const _AppWrapper();
 
@@ -73,22 +74,18 @@ class _AppWrapperState extends State<_AppWrapper>
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        // Home screen dengan ValueListenableBuilder untuk reactive role changes
         if (!_showSplash)
           FadeTransition(
             opacity: _fadeAnimation,
             child: ValueListenableBuilder<UserRole>(
               valueListenable: AuthController.instance.role,
               builder: (context, role, _) {
-                // Rebuild navbar saat role berubah (Guest/User <-> Admin)
                 return role == UserRole.admin
                     ? const AdminNavbar()
                     : const UserNavbar();
               },
             ),
           ),
-
-        // Splash screen fade out
         if (_showSplash)
           FadeTransition(
             opacity:

@@ -54,6 +54,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     } else {
       _controller = ProductDetailController(initialProduct: widget.product);
       _isLocalController = true;
+      // Muat detail lengkap dari API (galeri, deskripsi, serupa, dll).
+      _controller.loadDetail();
     }
   }
 
@@ -329,6 +331,41 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             return ListenableBuilder(
               listenable: _controller,
               builder: (context, _) {
+                if (_controller.status == DetailStatus.loading &&
+                    _controller.images.isEmpty) {
+                  return const Center(
+                    child: CircularProgressIndicator(
+                      color: AppColors.lime600,
+                    ),
+                  );
+                }
+                if (_controller.status == DetailStatus.error &&
+                    _controller.images.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _controller.error ?? 'Gagal memuat produk.',
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.body(),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: _controller.loadDetail,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.lime500,
+                              foregroundColor: AppColors.charcoal,
+                            ),
+                            child: const Text('Coba lagi'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
                 return Column(
                   children: [
                     // 1. STICKY TOP APP BAR ("RePake", Wishlist)

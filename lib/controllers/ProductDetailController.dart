@@ -2,83 +2,91 @@ import 'package:flutter/material.dart';
 
 import '../models/DummyData.dart';
 import '../models/ProductModel.dart';
+import '../repositories/product_repository.dart';
 
-/// Controller untuk Halaman Detail Produk (MVC Architecture).
-///
-/// Mengelola seluruh business logic, state produk, penawaran harga,
-/// interaksi galeri foto, status favorit, serta daftar rekomendasi produk serupa.
+enum DetailStatus { loading, ready, error }
+
+/// Controller Halaman Detail Produk (MVC).
+/// Memuat detail lengkap dari `GET /api/v1/products/{id}` secara async.
 class ProductDetailController extends ChangeNotifier {
-  ProductDetailController({
-    ProductModel? initialProduct,
-    List<ProductModel>? similarProducts,
-  }) {
+  ProductDetailController({ProductModel? initialProduct}) {
     _product = initialProduct ?? DummyData.defaultProduct();
     _isFavorite = _product.isFavorite;
-
     _initImages();
-    _initSimilarProducts(similarProducts);
-
+    _initSimilarProducts(const []);
     offerController = TextEditingController(
       text: formatRupiahDigits(_product.price),
     );
   }
 
+  final ProductRepository _repository = ProductRepository();
+
   late ProductModel _product;
   late bool _isFavorite;
+  DetailStatus _status = DetailStatus.loading;
+  String? _error;
   int _selectedImageIndex = 0;
   late List<String> _images;
-  late List<ProductModel> _similarProducts;
+  List<ProductModel> _similarProducts = const [];
+  SellerStats _sellerStats = const SellerStats();
+  ViewerState _viewer = const ViewerState();
 
-  /// Controller untuk input penawaran harga
   late final TextEditingController offerController;
 
-  // ---------------------------------------------------------------------------
-  // GETTERS
-  // ---------------------------------------------------------------------------
-
+  // --- GETTERS ---
   ProductModel get product => _product;
   bool get isFavorite => _isFavorite;
+  DetailStatus get status => _status;
+  String? get error => _error;
   int get selectedImageIndex => _selectedImageIndex;
   List<String> get images => _images;
   List<ProductModel> get similarProducts => _similarProducts;
-  String get activeImageUrl => _images[_selectedImageIndex];
+  String get activeImageUrl => _images.isEmpty ? '' : _images[_selectedImageIndex];
+  SellerStats get sellerStats => _sellerStats;
+  ViewerState get viewer => _viewer;
+  bool get hasLoaded => _status == DetailStatus.ready;
 
-  // ---------------------------------------------------------------------------
-  // INITIALIZATION
-  // ---------------------------------------------------------------------------
-
+  // --- INIT ---
   void _initImages() {
-    // Prioritas: Gunakan product.images dari DummyData (min 3 images)
-    // Fallback: Gunakan primary image jika images kosong
-    if (_product.galleryImages.isNotEmpty) {
-      _images = List.from(_product.galleryImages);
-    } else {
-      // Fallback: generate placeholder images jika benar-benar kosong
-      _images = [
-        'https://images.unsplash.com/photo-1595225476474-87563907a212?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1587829741301-dc798b83add3?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1595044426077-d36d9236d54a?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
-      ];
-    }
+    final gallery = _product.galleryImages;
+    _images = gallery.isNotEmpty ? List.from(gallery) : [];
   }
 
-  void _initSimilarProducts(List<ProductModel>? products) {
-    if (products != null && products.isNotEmpty) {
-      _similarProducts = products;
+  void _initSimilarProducts(List<ProductModel> products) {
+    _similarProducts = products.isNotEmpty
+        ? products
+        : DummyData.products.take(4).map((p) => p.copyWith(id: 'sim_${p.id}')).toList();
+  }
+
+  /// Muat detail penuh produk dari API.
+  Future<void> loadDetail() async {
+    if (_product.id.isEmpty) {
+      _status = DetailStatus.ready;
+      notifyListeners();
       return;
     }
-
-    // Ambil 4 produk dari DummyData untuk "Similar Products"
-    _similarProducts = DummyData.products.take(4).map((p) {
-      return p.copyWith(id: 'sim_${p.id}');
-    }).toList();
+    _status = DetailStatus.loading;
+    _error = null;
+    notifyListeners();
+    try {
+      final data = await _repository.fetchProductDetail(_product.id);
+      _product = data.product;
+      _isFavorite = data.product.isFavorite;
+      _sellerStats = data.sellerStats;
+      _viewer = data.viewer;
+      offerController.text = formatRupiahDigits(data.product.price);
+      _initImages();
+      _initSimilarProducts(data.similar);
+      _selectedImageIndex = 0;
+      _status = DetailStatus.ready;
+    } catch (e) {
+      _status = DetailStatus.error;
+      _error = e.toString();
+    }
+    notifyListeners();
   }
 
-  // ---------------------------------------------------------------------------
-  // ACTIONS / BUSINESS LOGIC
-  // ---------------------------------------------------------------------------
-
-  /// Mengganti gambar yang aktif ditampilkan di banner
+  // --- ACTIONS ---
   void selectImage(int index) {
     if (index >= 0 && index < _images.length && index != _selectedImageIndex) {
       _selectedImageIndex = index;
@@ -86,30 +94,23 @@ class ProductDetailController extends ChangeNotifier {
     }
   }
 
-  /// Mengubah status favorit produk
   void toggleFavorite() {
     _isFavorite = !_isFavorite;
     _product = _product.copyWith(isFavorite: _isFavorite);
     notifyListeners();
   }
 
-  /// Menetapkan penawaran harga
   void setOfferAmount(int amount) {
     offerController.text = formatRupiahDigits(amount);
     notifyListeners();
   }
 
-  /// Memvalidasi dan memproses pengajuan tawar harga
-  /// Return string hasil/pesan sukses atau null jika input tidak valid.
   String? submitOffer() {
-    final text = offerController.text.trim();
-    if (text.isEmpty) {
-      return null;
-    }
-    return '🏷️ Penawaran Rp $text berhasil diajukan ke ${_product.sellerName}!';
+    final cleaned = offerController.text.trim().replaceAll('.', '');
+    if (cleaned.isEmpty || int.tryParse(cleaned) == null) return null;
+    return '🏷️ Penawaran Rp ${offerController.text.trim()} berhasil diajukan ke ${_product.sellerName}!';
   }
 
-  /// Helper untuk membuat format rupiah (contoh: 670000 -> "670.000")
   static String formatRupiahDigits(int number) {
     return number.toString().replaceAllMapped(
           RegExp(r'\B(?=(\d{3})+(?!\d))'),

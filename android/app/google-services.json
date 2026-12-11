@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "282336867969",
+    "project_id": "repake-c04f4",
+    "storage_bucket": "repake-c04f4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:282336867969:android:ab44a2813a67bd7272bf80",
+        "android_client_info": {
+          "package_name": "unsika.ac.id.repake"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "282336867969-19nbc56ojl3l5ei6b5h76sm2ta0qn90i.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "unsika.ac.id.repake",
+            "certificate_hash": "43d6a2b12853bb95b606f38adf8468a4ea6ed457"
+          }
+        },
+        {
+          "client_id": "282336867969-eei60eskp15e5hd07ipge2r0uv4s3uaq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDNz6QAqdRzDXI6ir-JzDpTaIHyowa6aZ0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "282336867969-eei60eskp15e5hd07ipge2r0uv4s3uaq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

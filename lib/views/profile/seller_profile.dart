@@ -1,10 +1,8 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/AuthController.dart';
 import '../../controllers/ProfileController.dart';
+import '../../controllers/SellerProfileController.dart';
 import '../../models/DummyData.dart';
 import '../../models/ProductModel.dart';
 import '../../theme/app_colors.dart';
@@ -18,12 +16,15 @@ import 'edit_profile_screen.dart';
 class SellerProfilePage extends StatefulWidget {
   const SellerProfilePage({
     super.key,
+    this.sellerId,
     this.sellerName = 'Midou_kun',
     this.location = 'Bekasi',
     this.rating = 4.5,
     this.isOwnProfile = false,
   });
 
+  /// ID atau username penjual (dari detail produk) untuk load via API.
+  final String? sellerId;
   final String sellerName;
   final String location;
   final double rating;
@@ -34,8 +35,23 @@ class SellerProfilePage extends StatefulWidget {
 }
 
 class _SellerProfilePageState extends State<SellerProfilePage> {
-  // Using AppColors.lime from theme system instead of hardcoded AppColors.lime
+  final _sellerController = SellerProfileController();
   bool _isFollowing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Jika sellerId disediakan, load dari API
+    if (widget.sellerId != null && widget.sellerId!.isNotEmpty) {
+      _sellerController.load(widget.sellerId!);
+    }
+  }
+
+  @override
+  void dispose() {
+    _sellerController.dispose();
+    super.dispose();
+  }
 
   void _confirmLogout(BuildContext context) {
     showDialog(
@@ -98,41 +114,93 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
     );
   }
 
-  // Gunakan DummyData untuk seller products (no more hardcoded!)
-  late final List<ProductModel> _sellerProducts =
-      DummyData.productsForSeller(widget.sellerName, widget.location);
+  /// Data nama/lokasi yang akan ditampilkan (dari API atau widget param).
+  String get displayName {
+    if (_sellerController.status == SellerStatus.ready) {
+      return _sellerController.name;
+    }
+    return widget.sellerName;
+  }
+
+  String get displayLocation {
+    if (_sellerController.status == SellerStatus.ready) {
+      return _sellerController.kota ?? 'Belum diatur';
+    }
+    return widget.location;
+  }
+
+  ImageProvider? _getAvatarImage() {
+    if (_sellerController.status == SellerStatus.ready &&
+        _sellerController.avatarUrl != null) {
+      return NetworkImage(_sellerController.avatarUrl!);
+    }
+    // Fallback ke ProfileController
+    final user = ProfileController.instance.currentUser;
+    if (user.avatarUrl != null && user.avatarUrl!.isNotEmpty) {
+      return NetworkImage(user.avatarUrl!);
+    }
+    return null;
+  }
+
+  /// Produk penjual (dari API atau DummyData).
+  List<ProductModel> get _sellerProducts {
+    if (_sellerController.status == SellerStatus.ready) {
+      return _sellerController.products;
+    }
+    return DummyData.productsForSeller(widget.sellerName, widget.location);
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: ProfileController.instance,
+      listenable: Listenable.merge([ProfileController.instance, _sellerController]),
       builder: (context, _) {
-        final user = ProfileController.instance.currentUser;
-        final displayName =
-            user.name.isNotEmpty ? user.name : widget.sellerName;
-        final displayLocation =
-            user.location.isNotEmpty ? user.location : widget.location;
-
-        ImageProvider? avatarImage;
-        if (!kIsWeb && ProfileController.instance.avatarFile != null) {
-          avatarImage = FileImage(ProfileController.instance.avatarFile!);
-        } else if (user.avatarUrl != null && user.avatarUrl!.isNotEmpty) {
-          if (kIsWeb ||
-              user.avatarUrl!.startsWith('http') ||
-              user.avatarUrl!.startsWith('blob:')) {
-            avatarImage = NetworkImage(user.avatarUrl!);
-          } else {
-            final file = File(user.avatarUrl!);
-            if (file.existsSync()) {
-              avatarImage = FileImage(file);
-            } else {
-              avatarImage = NetworkImage(user.avatarUrl!);
-            }
-          }
+        if (_sellerController.status == SellerStatus.loading &&
+            _sellerProducts.isEmpty) {
+          return const Scaffold(
+            backgroundColor: AppColors.surfacePage,
+            body: Center(child: CircularProgressIndicator(color: AppColors.lime600)),
+          );
         }
 
+        if (_sellerController.status == SellerStatus.error &&
+            _sellerProducts.isEmpty) {
+          return Scaffold(
+            backgroundColor: AppColors.surfacePage,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _sellerController.error ?? 'Gagal memuat profil.',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.body(),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => _sellerController.load(widget.sellerId ?? widget.sellerName),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.lime500,
+                        foregroundColor: AppColors.charcoal,
+                      ),
+                      child: const Text('Coba lagi'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        final displayName = this.displayName;
+        final displayLocation = this.displayLocation;
+        final avatarImage = _getAvatarImage();
+        final user = ProfileController.instance.currentUser;
+
         final isSelf = widget.isOwnProfile ||
-            (user.name.isNotEmpty && user.name == widget.sellerName);
+            (displayName.isNotEmpty && displayName == widget.sellerName);
 
         return Scaffold(
           backgroundColor: AppColors.surfacePage,

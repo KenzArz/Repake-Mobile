@@ -4,11 +4,27 @@ import '../controllers/AuthController.dart';
 import '../models/ProductModel.dart';
 import '../views/auth/login_popup.dart';
 import '../views/product/product_detail.dart';
+import '../views/search/product_list_screen.dart';
 
 /// Centralized navigation helper untuk menghindari code duplication.
 /// Single source of truth untuk semua navigasi dalam app.
 class NavigationHelper {
   NavigationHelper._(); // Private constructor untuk prevent instantiation
+
+  /// Navigate ke halaman daftar produk (filter per slug kategori).
+  static Future<void> toProductList(
+    BuildContext context, {
+    String? initialCategorySlug,
+  }) {
+    return Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ProductListScreen(
+          initialCategorySlug: initialCategorySlug,
+        ),
+      ),
+    );
+  }
 
   /// Navigate ke profile page (seller atau user profile)
   ///

@@ -3,26 +3,9 @@ import 'CategoryModel.dart';
 import 'ProductModel.dart';
 import 'ReportModel.dart';
 
-/// Centralized Dummy Data untuk Development & Testing.
-/// Single source of truth untuk semua dummy data di aplikasi.
-///
-/// CARA PAKAI:
-/// ```dart
-/// import '../../models/DummyData.dart';
-///
-/// final products = DummyData.products;
-/// final categories = DummyData.categories;
-/// final banners = DummyData.banners;
-/// ```
 class DummyData {
-  DummyData._(); // Private constructor untuk prevent instantiation
+  DummyData._();
 
-  // =========================================================================
-  // CATEGORIES DATA
-  // =========================================================================
-
-  /// 6 Kategori Produk dengan Icon URLs dari Unsplash.
-  /// Icon dipilih yang relevan dengan kategori masing-masing.
   static final List<CategoryModel> categories = [
     CategoryModel(
       id: 'cat_001',
@@ -62,12 +45,6 @@ class DummyData {
     ),
   ];
 
-  // =========================================================================
-  // BANNERS DATA
-  // =========================================================================
-
-  /// 3 Banner untuk Home Screen Slider.
-  /// Banner menampilkan promo atau campaign RePake.
   static final List<BannerModel> banners = [
     BannerModel(
       id: 'banner_001',
@@ -92,13 +69,6 @@ class DummyData {
     ),
   ];
 
-  // =========================================================================
-  // PRODUCTS DATA
-  // =========================================================================
-
-  /// 5 Produk Dummy dengan Data Realistic & Beragam.
-  /// Setiap produk memiliki 3 images untuk gallery di detail page.
-  /// Digunakan sebagai master data untuk semua screens.
   static final List<ProductModel> products = [
     ProductModel(
       id: 'prod_001',
@@ -182,7 +152,6 @@ class DummyData {
     ),
   ];
 
-  /// Ambil produk untuk section "Nearby" (duplikasi dengan ID berbeda).
   static List<ProductModel> productsNearby(int count) {
     final result = <ProductModel>[];
     for (int i = 0; i < count && i < products.length; i++) {
@@ -191,7 +160,6 @@ class DummyData {
     return result;
   }
 
-  /// Ambil produk untuk section "Latest" (duplikasi dengan ID berbeda).
   static List<ProductModel> productsLatest(int count) {
     final result = <ProductModel>[];
     for (int i = 0; i < count; i++) {
@@ -201,7 +169,6 @@ class DummyData {
     return result;
   }
 
-  /// Ambil produk untuk Favorite screen (semua marked as favorite).
   static List<ProductModel> productsFavorites() {
     return products
         .map((p) => p.copyWith(
@@ -211,13 +178,10 @@ class DummyData {
         .toList();
   }
 
-  /// Ambil 1 produk default untuk detail page.
   static ProductModel defaultProduct() {
     return products[0];
   }
 
-  /// Ambil produk untuk Seller Profile (customize seller name & location).
-  /// Mengembalikan semua 5 produk dengan seller name & location yang di-override.
   static List<ProductModel> productsForSeller(
       String sellerName, String location) {
     return products.map((p) {
@@ -229,16 +193,10 @@ class DummyData {
     }).toList();
   }
 
-  // =========================================================================
-  // REPORTS DATA
-  // =========================================================================
-
-  /// 5 Report Dummy untuk Admin Dashboard.
-  /// Setiap report mereferensikan produk dari DummyData.products.
   static final List<ReportModel> reports = [
     ReportModel(
       id: 'report_001',
-      product: products[0], // Keyboard Mechanical
+      product: products[0],
       reporterName: 'Reza Auditore',
       type: ReportType.misleading,
       description:
@@ -247,7 +205,7 @@ class DummyData {
     ),
     ReportModel(
       id: 'report_002',
-      product: products[1], // Sepatu Sneakers Nike
+      product: products[1],
       reporterName: 'Siti Nurhaliza',
       type: ReportType.fraud,
       description:
@@ -256,7 +214,7 @@ class DummyData {
     ),
     ReportModel(
       id: 'report_003',
-      product: products[2], // Jaket Denim Vintage
+      product: products[2],
       reporterName: 'Ahmad Dhani',
       type: ReportType.spam,
       description:
@@ -265,7 +223,7 @@ class DummyData {
     ),
     ReportModel(
       id: 'report_004',
-      product: products[3], // Kamera DSLR Canon
+      product: products[3],
       reporterName: 'Bunga Citra Lestari',
       type: ReportType.prohibited,
       description:
@@ -274,7 +232,7 @@ class DummyData {
     ),
     ReportModel(
       id: 'report_005',
-      product: products[4], // Headphone Sony
+      product: products[4],
       reporterName: 'Raisa Andriana',
       type: ReportType.other,
       description:
@@ -283,11 +241,6 @@ class DummyData {
     ),
   ];
 
-  // =========================================================================
-  // HELPER METHODS - CATEGORIES
-  // =========================================================================
-
-  /// Ambil category by ID.
   static CategoryModel? getCategoryById(String id) {
     try {
       return categories.firstWhere((c) => c.id == id);
@@ -296,16 +249,10 @@ class DummyData {
     }
   }
 
-  // =========================================================================
-  // HELPER METHODS - BANNERS
-  // =========================================================================
-
-  /// Ambil hanya banner yang active untuk ditampilkan.
   static List<BannerModel> get activeBanners {
     return banners.where((b) => b.isActive).toList();
   }
 
-  /// Ambil banner image URLs untuk BannerSlider widget.
   static List<String> get bannerImageUrls {
     return activeBanners
         .where((b) => b.imagePath != null && b.imagePath!.isNotEmpty)

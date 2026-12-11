@@ -54,9 +54,9 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
     if (!mounted) return;
 
     if (isAdmin) {
-      AuthController.instance.loginAsAdmin(name: name, email: email);
+      AuthController.instance.loginAsAdminDev(name: name, email: email);
     } else {
-      AuthController.instance.loginAsUser(name: name, email: email);
+      AuthController.instance.loginAsUserDev(name: name, email: email);
     }
 
     widget.onSuccess?.call();

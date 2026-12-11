@@ -56,14 +56,16 @@ class ProductInfoSection extends StatelessWidget {
 
         const SizedBox(height: 14),
 
-        // Baris 3 Tag: "Dijual" (hijau lime), "Dirawat dengan baik", "Elektronik"
+        // Baris 3 Tag: status, kondisi, kategori (dari API)
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            _buildStatusChip('Dijual', isGreen: true),
-            _buildStatusChip('Dirawat dengan baik', isGreen: false),
-            _buildStatusChip('Elektronik', isGreen: false),
+            _buildStatusChip(product.status, isGreen: true),
+            _buildStatusChip(product.condition, isGreen: false),
+            if (product.categoryName != null &&
+                product.categoryName!.isNotEmpty)
+              _buildStatusChip(product.categoryName!, isGreen: false),
           ],
         ),
 
@@ -80,9 +82,12 @@ class ProductInfoSection extends StatelessWidget {
 
         const SizedBox(height: 8),
 
-        // Isi Paragraf Deskripsi
+        // Isi Paragraf Deskripsi (dari API atau fallback)
         Text(
-          'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Etiam eu turpis molestie, dictum est a, mattis tellus. Sed dignissim, metus nec fringilla accumsan, risus sem sollicitudin lacus, ut interdum tellus elit sed risus. Maecenas eget condimentum velit, sit amet feugiat lectus. Class aptent taciti sociosqu ad litora torquent per conubia nostra, per inceptos himenaeos. Praesent auctor purus luctus enim egestas, ac scelerisque ante pulvinar. Donec ut rhoncus ex. Suspendisse ac rhoncus nisl, eu tempor urna. Curabitur vel bibendum lorem. Morbi convallis convallis diam sit amet lacinia. Aliquam in elementum tellus.',
+          (product.description != null &&
+                  product.description!.trim().isNotEmpty)
+              ? product.description!
+              : 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Etiam eu turpis molestie, dictum est a, mattis tellus. Sed dignissim, metus nec fringilla accumsan, risus sem sollicitudin lacus, ut interdum tellus elit sed risus. Maecenas eget condimentum velit, sit amet feugiat lectus.',
           style: AppTextStyles.body().copyWith(
             fontSize: 13,
             color: AppColors.neutral700,
@@ -203,16 +208,27 @@ class ProductInfoSection extends StatelessWidget {
             splashColor: AppColors.charcoal.withAlpha(25),
             highlightColor: AppColors.charcoal.withAlpha(18),
             onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => SellerProfilePage(
-                    sellerName: product.sellerName,
-                    location: product.location,
-                    rating: 4.5,
+              if (product.sellerId != null && product.sellerId!.isNotEmpty) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => SellerProfilePage(
+                      sellerId: product.sellerId!,
+                    ),
                   ),
-                ),
-              );
+                );
+              } else {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => SellerProfilePage(
+                      sellerName: product.sellerName,
+                      location: product.location,
+                      rating: 4.5,
+                    ),
+                  ),
+                );
+              }
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
