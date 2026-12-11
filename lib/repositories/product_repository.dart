@@ -6,6 +6,7 @@ import '../core/api_client.dart';
 import '../core/paginated.dart';
 import '../models/ActiveOrderInfo.dart';
 import '../models/ProductModel.dart';
+import '../models/ProductReview.dart';
 import '../models/SellerStats.dart';
 
 export '../models/ActiveOrderInfo.dart';
@@ -38,6 +39,7 @@ class ProductDetailData {
     required this.viewer,
     required this.similar,
     required this.hasReviewData,
+    required this.reviews,
     this.activeOrder,
   });
 
@@ -51,6 +53,9 @@ class ProductDetailData {
 
   /// `true` bila API mengembalikan kunci `reviews` (versi dengan ulasan).
   final bool hasReviewData;
+
+  /// Ulasan pembeli untuk produk ini (maks. 20 dari API).
+  final List<ProductReview> reviews;
 
   factory ProductDetailData.fromJson(Map<String, dynamic> json) {
     final sellerStats = json['seller_stats'] is Map<String, dynamic>
@@ -68,12 +73,21 @@ class ProductDetailData {
           .toList();
     }
 
+    List<ProductReview> reviews = const [];
+    if (json['reviews'] is List) {
+      reviews = (json['reviews'] as List)
+          .whereType<Map<String, dynamic>>()
+          .map(ProductReview.fromJson)
+          .toList();
+    }
+
     return ProductDetailData(
       product: ProductModel.fromJson(json),
       sellerStats: sellerStats,
       viewer: viewer,
       similar: similar,
       hasReviewData: json.containsKey('reviews'),
+      reviews: reviews,
       activeOrder: json['active_order'] is Map<String, dynamic>
           ? ActiveOrderInfo.fromJson(
               json['active_order'] as Map<String, dynamic>,

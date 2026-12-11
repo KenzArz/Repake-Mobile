@@ -15,6 +15,7 @@ class ProductModel {
     this.sellerAvatarUrl,
     this.isFavorite = false,
     this.sellerId,
+    this.sellerIsOnline = false,
     this.description,
     this.categoryName,
     this.patokanLokasi,
@@ -29,6 +30,7 @@ class ProductModel {
   final String sellerName;
   final String? sellerAvatarUrl;
   final String? sellerId;
+  final bool sellerIsOnline;
   final String location;
   final DateTime createdAt;
   final String condition;
@@ -73,6 +75,7 @@ class ProductModel {
     String? sellerName,
     String? sellerAvatarUrl,
     String? sellerId,
+    bool? sellerIsOnline,
     String? location,
     DateTime? createdAt,
     String? condition,
@@ -94,6 +97,7 @@ class ProductModel {
       sellerName: sellerName ?? this.sellerName,
       sellerAvatarUrl: sellerAvatarUrl ?? this.sellerAvatarUrl,
       sellerId: sellerId ?? this.sellerId,
+      sellerIsOnline: sellerIsOnline ?? this.sellerIsOnline,
       location: location ?? this.location,
       createdAt: createdAt ?? this.createdAt,
       condition: condition ?? this.condition,
@@ -159,6 +163,7 @@ class ProductModel {
           ? ApiConfig.resolveUrl(seller['avatar_url'] as String)
           : null,
       sellerId: seller['id']?.toString(),
+      sellerIsOnline: seller['is_online'] == true,
       location: (json['kota'] as String?) ?? '',
       createdAt: _toDate(json['created_at']),
       condition: (json['kondisi'] as String?) ?? '',

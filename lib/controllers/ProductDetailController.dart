@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/api_exception.dart';
 import '../models/DummyData.dart';
 import '../models/ProductModel.dart';
+import '../models/ProductReview.dart';
 import '../repositories/favorite_repository.dart';
 import '../repositories/product_repository.dart';
 
@@ -36,6 +37,7 @@ class ProductDetailController extends ChangeNotifier {
   SellerStats _sellerStats = const SellerStats();
   ViewerState _viewer = const ViewerState();
   ActiveOrderInfo? _activeOrder;
+  List<ProductReview> _reviews = const [];
 
   late final TextEditingController offerController;
 
@@ -53,6 +55,7 @@ class ProductDetailController extends ChangeNotifier {
   SellerStats get sellerStats => _sellerStats;
   ViewerState get viewer => _viewer;
   ActiveOrderInfo? get activeOrder => _activeOrder;
+  List<ProductReview> get reviews => _reviews;
   bool get hasLoaded => _status == DetailStatus.ready;
 
   // --- INIT ---
@@ -84,6 +87,7 @@ class ProductDetailController extends ChangeNotifier {
       _sellerStats = data.sellerStats;
       _viewer = data.viewer;
       _activeOrder = data.activeOrder;
+      _reviews = data.reviews;
       offerController.text = formatRupiahDigits(data.product.price);
       _initImages();
       _initSimilarProducts(data.similar);

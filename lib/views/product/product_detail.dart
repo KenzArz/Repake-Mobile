@@ -19,6 +19,7 @@ import 'widgets/product_detail_app_bar.dart';
 import 'widgets/product_gallery.dart';
 import 'widgets/product_info_section.dart';
 import 'widgets/product_options_sheet.dart';
+import 'widgets/product_reviews_section.dart';
 import 'widgets/similar_products_section.dart';
 
 // Re-export SellerProfilePage & ProductDetailController untuk kemudahan akses
@@ -574,6 +575,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                             ),
                                           ],
                                         ),
+
+                                      ProductReviewsSection(
+                                        reviews: _controller.reviews,
+                                        rating: _controller.sellerStats.rating,
+                                        reviewsCount:
+                                            _controller.sellerStats.reviewsCount,
+                                        horizontalPadding: isWide ? 0 : 16,
+                                      ),
 
                                       const SizedBox(height: 48),
 

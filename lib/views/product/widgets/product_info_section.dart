@@ -597,7 +597,8 @@ class ProductInfoSection extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${product.location} · ${product.postedAgo}',
+                            '${product.location} · '
+                            '${product.sellerIsOnline ? 'Online' : 'Terakhir dilihat'}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.caption().copyWith(
