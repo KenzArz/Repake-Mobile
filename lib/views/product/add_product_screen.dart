@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../controllers/AddProductController.dart';
 import '../../controllers/AuthController.dart';
+import '../../controllers/HomeController.dart';
 import '../../core/api_exception.dart';
 import '../../models/CategoryModel.dart';
 import '../../models/CodAreaModel.dart';
@@ -13,6 +14,7 @@ import '../../models/ProductModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../auth/login_popup.dart';
+import 'product_detail.dart';
 
 /// Halaman "Jual Produk" (versi mobile).
 ///
@@ -305,7 +307,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         return;
       }
 
-      await _controller.createProduct(
+      final created = await _controller.createProduct(
         judul: _nameController.text.trim(),
         categoryId: categoryId,
         kondisi: _conditions[_conditionIndex],
@@ -323,6 +325,16 @@ class _AddProductScreenState extends State<AddProductScreen> {
       if (!mounted) return;
       _showSnack('Produk berhasil dipasang.');
       _resetForm();
+      // Segarkan beranda di latar belakang agar produk baru langsung muncul.
+      HomeController.instance.load(silent: true, force: true);
+      // Seperti website: setelah berhasil, buka detail produk yang baru
+      // dipasang agar penjual bisa langsung memeriksa tampilannya.
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ProductDetailPage(product: created.product),
+        ),
+      );
     } on ApiException catch (e) {
       if (!mounted) return;
       final imagesError = _firstError(e.errors['images']);
