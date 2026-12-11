@@ -883,6 +883,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   void _showFeedback(bool success) {
+    // Segarkan instance badge navbar agar jumlah pesanan aktif ikut turun
+    // setelah aksi (batalkan/selesaikan/ulas).
+    if (success) OrderController.instance.refresh();
     final messenger = ScaffoldMessenger.of(context);
     final text = success
         ? (_controller.message ?? 'Berhasil.')
