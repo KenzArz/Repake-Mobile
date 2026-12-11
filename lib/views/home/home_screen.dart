@@ -2,13 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/AuthController.dart';
 import '../../controllers/HomeController.dart';
+import '../../controllers/ProfileController.dart';
+import '../../core/api_exception.dart';
+import '../../models/CodAreaModel.dart';
 import '../../models/ProductModel.dart';
+import '../../repositories/cod_area_repository.dart';
+import '../../repositories/favorite_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/navigation_helper.dart';
 import '../auth/login_popup.dart';
 import '../navigation/top_appBar.dart';
 import '../product/widgets/product_card.dart';
+import '../product/widgets/product_options_sheet.dart';
 import 'widgets/banner_slider.dart';
 import 'widgets/category_list.dart';
 
@@ -26,22 +32,111 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    HomeController.instance.load();
+    _loadForCurrentUser();
+    AuthController.instance.role.addListener(_onRoleChanged);
+  }
+
+  void _onRoleChanged() {
+    if (AuthController.instance.isUser) _loadForCurrentUser(force: true);
+  }
+
+  /// Beranda mengikuti kota profil (preset area COD) bila sudah login.
+  void _loadForCurrentUser({bool force = false}) {
+    final user = ProfileController.instance.currentUser;
+    final kota = AuthController.instance.isUser && user.location.isNotEmpty
+        ? user.location
+        : null;
+    HomeController.instance.load(kota: kota, force: force);
   }
 
   @override
   void dispose() {
+    AuthController.instance.role.removeListener(_onRoleChanged);
     _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
-  void _toggleFavorite(ProductModel p) {
+  Future<void> _pickLocation() async {
+    List<CodAreaModel> areas;
+    try {
+      areas = await CodAreaRepository().fetchAll();
+    } catch (_) {
+      areas = CodAreaRepository.fallback;
+    }
+    if (!mounted) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              child: Text('Pilih Lokasi', style: AppTextStyles.h5()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.public),
+              title: const Text('Semua Lokasi'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                HomeController.instance.clearLocation();
+                HomeController.instance.load(force: true);
+              },
+            ),
+            const Divider(height: 1),
+            for (final area in areas)
+              ListTile(
+                leading: const Icon(Icons.place_outlined),
+                title: Text(area.name),
+                subtitle: area.city.isEmpty ? null : Text(area.city),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  HomeController.instance.setLocation(
+                    kota: area.city,
+                    lat: area.lat,
+                    lng: area.lng,
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleFavorite(ProductModel p) async {
     if (AuthController.instance.isGuest) {
       showLoginPopup(context);
       return;
     }
+
+    // Optimistis: UI langsung berubah, dikembalikan bila request gagal.
     HomeController.instance.toggleFavoriteLocal(p);
+    try {
+      final result = await FavoriteRepository().toggle(p.id);
+      final serverState = result.isFavorite;
+      if (serverState != !p.isFavorite) {
+        HomeController.instance.toggleFavoriteLocal(p);
+      }
+    } on ApiException catch (e) {
+      HomeController.instance.toggleFavoriteLocal(p);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.displayMessage),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {
+      HomeController.instance.toggleFavoriteLocal(p);
+    }
   }
 
   Widget _card(ProductModel p) {
@@ -49,16 +144,31 @@ class _HomeScreenState extends State<HomeScreen> {
       product: p,
       onTap: () => NavigationHelper.toProductDetail(context, p),
       onFavoriteTap: () => _toggleFavorite(p),
-      onMoreTap: () {
-        // TODO: menu "Laporkan" dll.
-      },
+      onMoreTap: () => showProductOptionsSheet(context, p),
     );
   }
 
-  Widget _sectionTitle(String text) {
+  Widget _sectionTitle(String text, {VoidCallback? onTap}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
-      child: Text(text, style: AppTextStyles.h4()),
+      child: Row(
+        children: [
+          Expanded(child: Text(text, style: AppTextStyles.h4())),
+          if (onTap != null)
+            InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(999),
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: AppColors.neutral600,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -69,14 +179,28 @@ class _HomeScreenState extends State<HomeScreen> {
         bottom: false,
         child: Column(
           children: [
-            TopAppBar(
-              scrollController: _scrollController,
-              searchController: _searchController,
-              onSearchSubmitted: (query) {
-                NavigationHelper.toProductList(context);
-                // _searchController.text = query; // handled by controller
+            ListenableBuilder(
+              listenable: HomeController.instance,
+              builder: (context, _) {
+                final selectedKota = HomeController.instance.kota;
+                return TopAppBar(
+                  scrollController: _scrollController,
+                  searchController: _searchController,
+                  initiallyExpanded: false,
+                  showLocation: true,
+                  locationLabel: (selectedKota == null || selectedKota.isEmpty)
+                      ? 'Pilih Lokasimu'
+                      : selectedKota,
+                  onLocationTap: _pickLocation,
+                  onSearchSubmitted: (query) {
+                    NavigationHelper.toProductList(
+                      context,
+                      initialQuery: query,
+                    );
+                  },
+                  onProfileTap: () => NavigationHelper.toProfile(context),
+                );
               },
-              onProfileTap: () => NavigationHelper.toProfile(context),
             ),
             Expanded(
               child: ListenableBuilder(
@@ -87,7 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (c.status == HomeStatus.error && !c.hasData) {
                     return _Error(
                       message: c.error ?? 'Gagal memuat data.',
-                      onRetry: () => c.load(),
+                      onRetry: () => _loadForCurrentUser(force: true),
                     );
                   }
                   return _buildContent(c);
@@ -108,7 +232,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final rowCount = (c.latest.length + 1) ~/ 2;
 
     return RefreshIndicator(
-      onRefresh: () => c.load(silent: true),
+      onRefresh: () => c.load(silent: true, force: true),
       child: CustomScrollView(
         controller: _scrollController,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -138,7 +262,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
           if (c.nearby.isNotEmpty) ...[
             SliverToBoxAdapter(
-              child: _sectionTitle('Ada di Dekat Kamu'),
+              child: _sectionTitle(
+                'Ada di dekat kamu',
+                onTap: () => NavigationHelper.toProductList(context),
+              ),
             ),
             SliverToBoxAdapter(
               child: SingleChildScrollView(
@@ -159,7 +286,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
 
-          SliverToBoxAdapter(child: _sectionTitle('Baru di Repake')),
+          SliverToBoxAdapter(
+            child: _sectionTitle(
+              'Baru di RePake',
+              onTap: () => NavigationHelper.toProductList(context),
+            ),
+          ),
           if (c.latest.isEmpty)
             SliverToBoxAdapter(
               child: Padding(

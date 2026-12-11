@@ -1,9 +1,9 @@
 import '../core/api_client.dart';
-import '../core/api_config.dart';
 import '../core/paginated.dart';
 import '../models/ProductModel.dart';
+import '../models/SellerStats.dart';
 
-/// Payload `GET /api/v1/sellers/{uuid}`.
+/// Payload `GET /api/v1/sellers/{uuid|username}`.
 class SellerProfileData {
   const SellerProfileData({
     required this.id,
@@ -11,7 +11,9 @@ class SellerProfileData {
     required this.username,
     required this.avatarUrl,
     required this.kota,
+    required this.bio,
     required this.isOnline,
+    required this.stats,
     required this.products,
     required this.meta,
   });
@@ -21,56 +23,49 @@ class SellerProfileData {
   final String? username;
   final String? avatarUrl;
   final String? kota;
+  final String? bio;
   final bool isOnline;
+  final SellerStats stats;
   final List<ProductModel> products;
   final Meta meta;
 
   factory SellerProfileData.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] is Map<String, dynamic>
-        ? json['data'] as Map<String, dynamic>
+    final user = json['user'] is Map<String, dynamic>
+        ? json['user'] as Map<String, dynamic>
         : <String, dynamic>{};
 
-    final user = data['user'] is Map<String, dynamic>
-        ? data['user'] as Map<String, dynamic>
-        : <String, dynamic>{};
-
-    List<ProductModel> products = const [];
-    if (data['products'] is List) {
-      products = (data['products'] as List)
-          .whereType<Map<String, dynamic>>()
-          .map(ProductModel.fromJson)
-          .toList();
-    }
-
-    final meta = data['meta'] is Map<String, dynamic>
-        ? Meta.fromJson(data['meta'] as Map<String, dynamic>)
-        : const Meta(currentPage: 1, perPage: 20, total: 0, lastPage: 1);
+    final products = json['products'] is List
+        ? (json['products'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(ProductModel.fromJson)
+            .toList()
+        : <ProductModel>[];
 
     return SellerProfileData(
       id: user['id']?.toString() ?? '',
       name: (user['name'] as String?) ?? (user['username'] as String?) ?? '',
       username: user['username'] as String?,
-      avatarUrl: user['avatar_url'] != null
-          ? ApiConfig.resolveUrl(user['avatar_url'] as String)
-          : null,
+      avatarUrl: user['avatar_url'] as String?,
       kota: user['kota'] as String?,
+      bio: user['bio'] as String?,
       isOnline: user['is_online'] == true,
+      stats: json['stats'] is Map<String, dynamic>
+          ? SellerStats.fromJson(json['stats'] as Map<String, dynamic>)
+          : const SellerStats(),
       products: products,
-      meta: meta,
+      meta: Meta.singlePage(products.length),
     );
   }
 }
 
 /// Repository `GET /api/v1/sellers/{uuid}` atau `/sellers/{username}`.
 class SellerRepository {
-  SellerRepository({ApiClient? client}) : _client = client ?? ApiClient();
+  SellerRepository({ApiClient? client}) : _client = client ?? ApiClient.shared;
 
   final ApiClient _client;
 
   Future<SellerProfileData> fetchSeller(String key) async {
-    final json = await _client.getData('/api/v1/sellers/$key');
-    return SellerProfileData.fromJson(json is Map<String, dynamic>
-        ? json
-        : <String, dynamic>{});
+    final result = await _client.get('/api/v1/sellers/$key');
+    return SellerProfileData.fromJson(result.dataMap);
   }
 }

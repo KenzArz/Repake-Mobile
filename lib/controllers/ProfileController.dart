@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../core/api_config.dart';
+import '../core/api_exception.dart';
 import '../models/UserModel.dart';
+import '../repositories/profile_repository.dart';
 
 /// Controller untuk Mengelola Profil & Form Edit Profil Pengguna (MVC Architecture).
 class ProfileController extends ChangeNotifier {
@@ -16,9 +19,17 @@ class ProfileController extends ChangeNotifier {
 
   static final ProfileController instance = ProfileController();
 
+  /// Pesan sukses [saveProfile]. Dipakai juga oleh view untuk membedakan
+  /// sukses dari pesan error API.
+  static const String profileSavedMessage = 'Profil berhasil diperbarui!';
+
+  final ProfileRepository _profileRepository = ProfileRepository();
+
   late UserModel _currentUser;
   File? _avatarFile;
   bool _isLoading = false;
+  bool _removeAvatar = false;
+  bool _disposed = false;
 
   final ImagePicker _picker = ImagePicker();
 
@@ -57,20 +68,19 @@ class ProfileController extends ChangeNotifier {
     locationController.text = _currentUser.location;
     bioController.text = _currentUser.bio;
 
+    final avatarUrl = _currentUser.avatarUrl;
+    // avatarUrl dari API berupa URL http(s); jangan dianggap path file lokal.
     if (!kIsWeb &&
-        _currentUser.avatarUrl != null &&
-        _currentUser.avatarUrl!.isNotEmpty) {
-      final file = File(_currentUser.avatarUrl!);
+        avatarUrl != null &&
+        avatarUrl.isNotEmpty &&
+        !avatarUrl.startsWith('http')) {
+      final file = File(avatarUrl);
       if (file.existsSync()) {
         _avatarFile = file;
       }
     }
 
-    // OPSI A: Defer notifyListeners sampai frame selesai build
-    // Ini mencegah "setState during build" error
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      notifyListeners();
-    });
+    _notifySafely();
   }
 
   /// Update data user secara langsung dan sinkronkan form
@@ -97,12 +107,10 @@ class ProfileController extends ChangeNotifier {
         if (!kIsWeb) {
           _avatarFile = File(picked.path);
         }
+        _removeAvatar = false;
         _currentUser = _currentUser.copyWith(avatarUrl: picked.path);
 
-        // Defer notifyListeners untuk avoid "setState during build"
-        SchedulerBinding.instance.addPostFrameCallback((_) {
-          notifyListeners();
-        });
+        _notify();
       }
     } catch (e) {
       debugPrint('Error picking avatar: $e');
@@ -112,21 +120,20 @@ class ProfileController extends ChangeNotifier {
   /// Menghapus foto profil saat ini
   void removeAvatar() {
     _avatarFile = null;
+    _removeAvatar = true;
     _currentUser = _currentUser.copyWith(avatarUrl: '');
 
-    // Defer notifyListeners untuk avoid "setState during build"
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      notifyListeners();
-    });
+    _notify();
   }
 
-  /// Menyimpan perubahan form profil
-  /// Mengembalikan pesan sukses jika berhasil, atau pesan error jika validasi gagal
+  /// Menyimpan perubahan form profil lewat `PATCH /me`.
+  ///
+  /// Mengembalikan [profileSavedMessage] jika berhasil, atau pesan error yang
+  /// layak ditampilkan bila gagal.
   Future<String?> saveProfile() async {
     final name = nameController.text.trim();
-    final email = emailController.text.trim();
     final phone = phoneController.text.trim();
-    final location = locationController.text.trim();
+    final kota = locationController.text.trim();
     final bio = bioController.text.trim();
 
     // Validasi form
@@ -134,51 +141,96 @@ class ProfileController extends ChangeNotifier {
       return 'Nama lengkap tidak boleh kosong';
     }
 
-    if (email.isNotEmpty && !email.contains('@')) {
-      return 'Format email tidak valid';
-    }
-
     _isLoading = true;
+    _notify();
 
-    // Defer notifyListeners untuk avoid "setState during build"
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      notifyListeners();
-    });
+    final removeAvatarFlag = _removeAvatar;
 
-    // Simulasi jeda simpan
-    await Future.delayed(const Duration(milliseconds: 300));
+    try {
+      final updated = await _profileRepository.updateProfile(
+        name: name,
+        username: _currentUser.username,
+        phone: phone,
+        kota: kota,
+        bio: bio,
+        avatar: _avatarFile,
+        removeAvatar: removeAvatarFlag,
+      );
 
-    String? updatedAvatarUrl;
-    if (_avatarFile != null) {
-      updatedAvatarUrl = _avatarFile!.path;
-    } else if (_currentUser.avatarUrl != null &&
-        _currentUser.avatarUrl!.isNotEmpty) {
-      updatedAvatarUrl = _currentUser.avatarUrl;
-    } else {
-      updatedAvatarUrl = '';
+      final email =
+          updated.email.isNotEmpty ? updated.email : _currentUser.email;
+      final avatarUrl = updated.avatarUrl;
+
+      _currentUser = UserModel(
+        id: updated.id.isEmpty ? _currentUser.id : updated.id,
+        name: updated.name,
+        email: email,
+        phone: updated.phone,
+        location: updated.location,
+        username: updated.username.isNotEmpty
+            ? updated.username
+            : _currentUser.username,
+        bio: updated.bio,
+        avatarUrl: avatarUrl != null && avatarUrl.isNotEmpty
+            ? ApiConfig.resolveUrl(avatarUrl)
+            : (removeAvatarFlag ? null : _currentUser.avatarUrl),
+        rating: _currentUser.rating,
+        createdAt: _currentUser.createdAt,
+      );
+
+      // Avatar lokal sudah terunggah ke server.
+      _avatarFile = null;
+      _removeAvatar = false;
+
+      return profileSavedMessage;
+    } on ApiException catch (e) {
+      return e.displayMessage;
+    } catch (e) {
+      debugPrint('Error saving profile: $e');
+      return 'Gagal menyimpan profil. Periksa koneksi lalu coba lagi.';
+    } finally {
+      _isLoading = false;
+      _notify();
     }
+  }
 
-    _currentUser = _currentUser.copyWith(
-      name: name,
-      email: email,
-      phone: phone,
-      location: location,
-      bio: bio,
-      avatarUrl: updatedAvatarUrl,
-    );
+  /// Simpan lokasi/kota lewat `PUT /me/location`.
+  Future<void> saveLocation(String kota) async {
+    final trimmed = kota.trim();
+    if (trimmed.isEmpty) return;
 
-    _isLoading = false;
+    try {
+      final saved = await _profileRepository.updateLocation(trimmed);
+      _currentUser = _currentUser.copyWith(location: saved);
+      locationController.text = saved;
+      _notify();
+    } on ApiException catch (e) {
+      debugPrint('Gagal menyimpan lokasi: ${e.displayMessage}');
+    } catch (e) {
+      debugPrint('Gagal menyimpan lokasi: $e');
+    }
+  }
 
-    // Defer notifyListeners untuk avoid "setState during build"
+  // ---------------------------------------------------------------------------
+  // HELPERS
+  // ---------------------------------------------------------------------------
+
+  /// Notify langsung dari alur async (aman karena tidak dipanggil saat build).
+  void _notify() {
+    if (_disposed) return;
+    notifyListeners();
+  }
+
+  /// Defer notifyListeners sampai frame selesai build agar aman saat build.
+  void _notifySafely() {
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     });
-
-    return 'Profil berhasil diperbarui!';
   }
 
   @override
   void dispose() {
+    _disposed = true;
     nameController.dispose();
     emailController.dispose();
     phoneController.dispose();

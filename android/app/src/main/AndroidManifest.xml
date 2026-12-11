@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Diperlukan untuk semua request REST API (build release tidak
+         mewarisi manifest debug). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="projectrepake"
+        android:label="RePake"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

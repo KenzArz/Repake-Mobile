@@ -41,3 +41,5 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+# Local agent tooling/skills (machine-specific).
+.opencode/

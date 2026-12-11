@@ -27,15 +27,14 @@ class ProductCardChat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (offer == null) return const SizedBox.shrink();
-
     final product = chat.product;
     final isSeller = chat.isSeller(currentUserId);
-    final status = offer!.status;
+    final activeOffer = offer;
+    final status = activeOffer?.status;
 
-    // Warna badge berdasarkan status
-    Color badgeColor;
-    String badgeLabel;
+    // Warna badge berdasarkan status (hanya bila ada offer).
+    Color? badgeColor;
+    String? badgeLabel;
 
     switch (status) {
       case OfferStatus.pending:
@@ -49,6 +48,12 @@ class ProductCardChat extends StatelessWidget {
       case OfferStatus.rejected:
         badgeColor = AppColors.errorBase;
         badgeLabel = 'Ditolak';
+        break;
+      case OfferStatus.cancelled:
+        badgeColor = AppColors.neutral400;
+        badgeLabel = 'Dibatalkan';
+        break;
+      case null:
         break;
     }
 
@@ -81,11 +86,22 @@ class ProductCardChat extends StatelessWidget {
                       width: 56,
                       height: 56,
                       color: AppColors.neutral200,
-                      child: const Icon(
-                        Icons.image_outlined,
-                        size: 28,
-                        color: AppColors.neutral400,
-                      ),
+                      child: product.primaryImage != null &&
+                              product.primaryImage!.isNotEmpty
+                          ? Image.network(
+                              product.primaryImage!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Icon(
+                                Icons.image_outlined,
+                                size: 28,
+                                color: AppColors.neutral400,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.image_outlined,
+                              size: 28,
+                              color: AppColors.neutral400,
+                            ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -121,52 +137,56 @@ class ProductCardChat extends StatelessWidget {
 
                   const SizedBox(width: 8),
 
-                  // Badge + offer price - gunakan Flexible dengan flex lebih besar
-                  Flexible(
-                    flex: 4,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        // Status badge
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: badgeColor,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            badgeLabel,
-                            style: AppTextStyles.caption().copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textOnDark,
+                  // Badge + offer price (hanya bila ada offer aktif)
+                  if (activeOffer != null &&
+                      badgeColor != null &&
+                      badgeLabel != null)
+                    Flexible(
+                      flex: 4,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          // Status badge
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: badgeColor,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              badgeLabel,
+                              style: AppTextStyles.caption().copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textOnDark,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
+                          const SizedBox(height: 4),
 
-                        // Offer price
-                        Text(
-                          offer!.priceLabel,
-                          style: AppTextStyles.label().copyWith(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                          // Offer price
+                          Text(
+                            activeOffer.priceLabel,
+                            style: AppTextStyles.label().copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
           ),
 
           // Action buttons (hanya untuk penjual dengan offer pending)
-          if (isSeller &&
+          if (activeOffer != null &&
+              isSeller &&
               status == OfferStatus.pending &&
               (onAccept != null || onReject != null)) ...[
             const SizedBox(height: 12),

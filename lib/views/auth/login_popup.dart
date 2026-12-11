@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/AuthController.dart';
+import '../../core/auth_config.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 
@@ -18,11 +20,10 @@ Future<bool?> showLoginPopup(
 }
 
 /// Dialog Pop-up Login RePake.
-/// nyoba jadi kontributor
-/// Mengikuti 2 tahap:
-/// 1. Tampilan awal persis sesuai wireframe PDF (Logo, Teks, tombol "Continue with Google").
-/// 2. Setelah tombol "Continue with Google" ditekan, barulah muncul layar
-///    pilihan akun Google SSO UNSIKA (Akun User Mahasiswa vs Akun Admin).
+///
+/// Alur produksi: tombol "Continue with Google" membuka pemilih akun Google
+/// native, menukar Firebase ID token ke `POST /api/v1/auth/firebase`, lalu
+/// menyimpan Sanctum Bearer. Tidak ada akun simulasi.
 class LoginPopupDialog extends StatefulWidget {
   const LoginPopupDialog({super.key, this.onSuccess});
 
@@ -34,40 +35,33 @@ class LoginPopupDialog extends StatefulWidget {
 
 class _LoginPopupDialogState extends State<LoginPopupDialog> {
   bool _isLoading = false;
-  bool _showAccountChooser = false;
-  String? _loadingAccountId;
+  String? _error;
 
-  Future<void> _performSignIn({
-    required bool isAdmin,
-    required String name,
-    required String email,
-  }) async {
+  Future<void> _signIn() async {
     if (_isLoading) return;
     setState(() {
       _isLoading = true;
-      _loadingAccountId = isAdmin ? 'admin' : 'user';
+      _error = null;
     });
 
-    // Simulasi jeda autentikasi SSO Google UNSIKA
-    await Future.delayed(const Duration(milliseconds: 350));
+    final messenger = ScaffoldMessenger.of(context);
+    final success = await AuthController.instance.signInWithGoogle();
 
     if (!mounted) return;
+    setState(() => _isLoading = false);
 
-    if (isAdmin) {
-      AuthController.instance.loginAsAdminDev(name: name, email: email);
-    } else {
-      AuthController.instance.loginAsUserDev(name: name, email: email);
+    if (!success) {
+      final message = AuthController.instance.lastError;
+      if (message != null && message.isNotEmpty) {
+        setState(() => _error = message);
+      }
+      return;
     }
 
     widget.onSuccess?.call();
-
     Navigator.of(context).pop(true);
 
-    final roleLabel = isAdmin
-        ? 'Admin RePake (Administrator)'
-        : 'Midou_kun (Mahasiswa UNSIKA)';
-
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       SnackBar(
         content: Row(
           children: [
@@ -76,7 +70,7 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Berhasil masuk sebagai $roleLabel!',
+                'Berhasil masuk ke RePake!',
                 style: AppTextStyles.body().copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -90,6 +84,27 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
         duration: const Duration(seconds: 3),
       ),
     );
+  }
+
+  Future<void> _signInWithDevToken() async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    final success = await AuthController.instance.loginWithDevToken();
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    if (!success) {
+      setState(() => _error =
+          AuthController.instance.lastError ?? 'Token dev tidak valid.');
+      return;
+    }
+
+    widget.onSuccess?.call();
+    Navigator.of(context).pop(true);
   }
 
   @override
@@ -114,387 +129,176 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
               ],
             ),
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              transitionBuilder: (child, animation) {
-                return FadeTransition(
-                  opacity: animation,
-                  child: child,
-                );
-              },
-              child: _showAccountChooser
-                  ? _buildAccountChooserView()
-                  : _buildInitialView(),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // TAMPILAN 1: WIREFRAME UTAMA ("Masuk ke RePake")
-  // ---------------------------------------------------------------------------
-  Widget _buildInitialView() {
-    return Column(
-      key: const ValueKey('initial_view'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // 1. Tombol Close (X) di kanan atas
-        Align(
-          alignment: Alignment.topRight,
-          child: IconButton(
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-            icon: const Icon(
-              Icons.close_rounded,
-              size: 24,
-              color: AppColors.neutral700,
-            ),
-            onPressed: () => Navigator.of(context).pop(false),
-            tooltip: 'Tutup',
-          ),
-        ),
-
-        const SizedBox(height: 4),
-
-        // 2. Logo RePake (Rounded Lime Box)
-        Container(
-          width: 68,
-          height: 68,
-          decoration: BoxDecoration(
-            color: AppColors.lime,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Image.asset(
-            'assets/images/repake_logo.jpg',
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const Center(
-              child: Icon(
-                Icons.recycling_rounded,
-                size: 42,
-                color: AppColors.charcoal,
-              ),
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 20),
-
-        // 3. Judul "Masuk ke RePake"
-        Text(
-          'Masuk ke RePake',
-          style: AppTextStyles.h3().copyWith(
-            fontWeight: FontWeight.w900,
-            fontSize: 23,
-            color: AppColors.charcoal,
-            letterSpacing: -0.3,
-          ),
-        ),
-
-        const SizedBox(height: 10),
-
-        // 4. Subtitle Akun Google UNSIKA
-        Text(
-          'Silahkan masuk menggunakan\nakun Google UNSIKA anda\nuntuk mulai menjelajahi RePake',
-          textAlign: TextAlign.center,
-          style: AppTextStyles.body().copyWith(
-            color: AppColors.neutral700,
-            fontSize: 14,
-            height: 1.45,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-
-        const SizedBox(height: 28),
-
-        // 5. Tombol "Continue with Google" -> Saat ditekan, lanjut ke pemilihan akun
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              backgroundColor: AppColors.surfaceElevated,
-              foregroundColor: AppColors.charcoal,
-              elevation: 0,
-              side: const BorderSide(
-                color: AppColors.neutral300,
-                width: 1.2,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: () {
-              setState(() => _showAccountChooser = true);
-            },
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const _GoogleLogoG(size: 22),
-                const SizedBox(width: 12),
+                Align(
+                  alignment: Alignment.topRight,
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 24,
+                      color: AppColors.neutral700,
+                    ),
+                    onPressed: _isLoading
+                        ? null
+                        : () => Navigator.of(context).pop(false),
+                    tooltip: 'Tutup',
+                  ),
+                ),
+
+                const SizedBox(height: 4),
+
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    color: AppColors.lime,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Image.asset(
+                    'assets/images/repake_logo.jpg',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Icon(
+                        Icons.recycling_rounded,
+                        size: 42,
+                        color: AppColors.charcoal,
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
                 Text(
-                  'Continue with Google',
-                  style: AppTextStyles.label().copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15.5,
+                  'Masuk ke RePake',
+                  style: AppTextStyles.h3().copyWith(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 23,
                     color: AppColors.charcoal,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                Text(
+                  'Silahkan masuk menggunakan\nakun Google UNSIKA anda\nuntuk mulai menjelajahi RePake',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.body().copyWith(
+                    color: AppColors.neutral700,
+                    fontSize: 14,
+                    height: 1.45,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+
+                const SizedBox(height: 24),
+
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppColors.surfaceElevated,
+                      foregroundColor: AppColors.charcoal,
+                      elevation: 0,
+                      side: const BorderSide(
+                        color: AppColors.neutral300,
+                        width: 1.2,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: _isLoading ? null : _signIn,
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor:
+                                  AlwaysStoppedAnimation<Color>(AppColors.charcoal),
+                            ),
+                          )
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const _GoogleLogoG(size: 22),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Continue with Google',
+                                style: AppTextStyles.label().copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15.5,
+                                  color: AppColors.charcoal,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+
+                if (_error != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.errorBase.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppColors.errorBase.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.caption().copyWith(
+                        color: AppColors.errorBase,
+                        fontSize: 12.5,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+
+                if (kDebugMode && AuthConfig.hasDevToken) ...[
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: _isLoading ? null : _signInWithDevToken,
+                    child: Text(
+                      'Masuk dengan token dev',
+                      style: AppTextStyles.caption().copyWith(
+                        color: AppColors.neutral600,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 20),
+
+                Text(
+                  'Dengan masuk, Anda menyetujui\nSyarat dan Ketentuan RePake',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.caption().copyWith(
+                    color: AppColors.neutral500,
+                    fontSize: 12,
+                    height: 1.4,
                   ),
                 ),
               ],
             ),
           ),
-        ),
-
-        const SizedBox(height: 24),
-
-        // 6. Syarat & Ketentuan RePake
-        Text(
-          'Dengan masuk, Anda menyetujui\nSyarat dan Ketentuan RePake',
-          textAlign: TextAlign.center,
-          style: AppTextStyles.caption().copyWith(
-            color: AppColors.neutral500,
-            fontSize: 12,
-            height: 1.4,
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // TAMPILAN 2: PILIHAN AKUN GOOGLE UNSIKA (User vs Admin)
-  // ---------------------------------------------------------------------------
-  Widget _buildAccountChooserView() {
-    return Column(
-      key: const ValueKey('account_chooser_view'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Bar Navigasi Atas: Kembali (<-) dan Tutup (X)
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              icon: const Icon(
-                Icons.arrow_back_rounded,
-                size: 22,
-                color: AppColors.charcoal,
-              ),
-              onPressed: _isLoading
-                  ? null
-                  : () {
-                      setState(() => _showAccountChooser = false);
-                    },
-              tooltip: 'Kembali',
-            ),
-            IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              icon: const Icon(
-                Icons.close_rounded,
-                size: 24,
-                color: AppColors.neutral700,
-              ),
-              onPressed: () => Navigator.of(context).pop(false),
-              tooltip: 'Tutup',
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 12),
-
-        // Header Google SSO
-        Row(
-          children: [
-            const _GoogleLogoG(size: 26),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Pilih akun Google',
-                    style: AppTextStyles.h4().copyWith(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 17,
-                      color: AppColors.charcoal,
-                    ),
-                  ),
-                  Text(
-                    'untuk melanjutkan ke RePake UNSIKA',
-                    style: AppTextStyles.body().copyWith(
-                      fontSize: 12,
-                      color: AppColors.neutral600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 16),
-        const Divider(height: 1, color: AppColors.neutral200),
-        const SizedBox(height: 4),
-
-        // Pilihan Akun 1: User (Mahasiswa UNSIKA)
-        _buildAccountItem(
-          id: 'user',
-          name: 'Midou_kun',
-          email: 'midou.kun@student.unsika.ac.id',
-          avatarInitial: 'M',
-          avatarBgColor: AppColors.lime400,
-          avatarTextColor: AppColors.charcoal,
-          roleBadge: 'Mahasiswa (User)',
-          roleBadgeBg: AppColors.lime100,
-          roleBadgeColor: AppColors.lime900,
-          onTap: () => _performSignIn(
-            isAdmin: false,
-            name: 'Midou_kun',
-            email: 'midou.kun@student.unsika.ac.id',
-          ),
-        ),
-
-        const Divider(height: 1, color: AppColors.neutral200),
-
-        // Pilihan Akun 2: Admin (Administrator RePake)
-        _buildAccountItem(
-          id: 'admin',
-          name: 'Admin RePake',
-          email: 'admin@unsika.ac.id',
-          avatarInitial: 'A',
-          avatarBgColor: AppColors.charcoal,
-          avatarTextColor: AppColors.textOnDark,
-          roleBadge: 'Administrator (Admin)',
-          roleBadgeBg: AppColors.neutral100,
-          roleBadgeColor: AppColors.charcoal,
-          onTap: () => _performSignIn(
-            isAdmin: true,
-            name: 'Admin RePake',
-            email: 'admin@unsika.ac.id',
-          ),
-        ),
-
-        const Divider(height: 1, color: AppColors.neutral200),
-
-        const SizedBox(height: 16),
-
-        // Catatan Privasi Google
-        Text(
-          'Untuk melanjutkan, Google akan membagikan nama, alamat email, dan preferensi bahasa Anda kepada RePake.',
-          style: AppTextStyles.caption().copyWith(
-            fontSize: 11.5,
-            color: AppColors.neutral500,
-            height: 1.4,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAccountItem({
-    required String id,
-    required String name,
-    required String email,
-    required String avatarInitial,
-    required Color avatarBgColor,
-    required Color avatarTextColor,
-    required String roleBadge,
-    required Color roleBadgeBg,
-    required Color roleBadgeColor,
-    required VoidCallback onTap,
-  }) {
-    final isThisLoading = _isLoading && _loadingAccountId == id;
-
-    return InkWell(
-      onTap: _isLoading ? null : onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 19,
-              backgroundColor: avatarBgColor,
-              child: Text(
-                avatarInitial,
-                style: AppTextStyles.label().copyWith(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                  color: avatarTextColor,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          name,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.label().copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            color: AppColors.charcoal,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: roleBadgeBg,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          roleBadge,
-                          style: AppTextStyles.smallLabel().copyWith(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                            color: roleBadgeColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    email,
-                    style: AppTextStyles.caption().copyWith(
-                      fontSize: 12,
-                      color: AppColors.neutral600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (isThisLoading)
-              const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(AppColors.charcoal),
-                ),
-              )
-            else
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: AppColors.neutral400,
-                size: 20,
-              ),
-          ],
         ),
       ),
     );

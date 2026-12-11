@@ -15,6 +15,8 @@ class OfferBubble extends StatelessWidget {
     required this.isSeller,
     this.onEdit,
     this.onCancel,
+    this.onAccept,
+    this.onReject,
   });
 
   final MessageModel message;
@@ -23,13 +25,17 @@ class OfferBubble extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onCancel;
 
+  /// Hanya untuk penjual dengan offer pending.
+  final VoidCallback? onAccept;
+  final VoidCallback? onReject;
+
   @override
   Widget build(BuildContext context) {
     final offer = message.offerData!;
     final status = offer.status;
 
-    // Jika offer accepted/rejected, tampilkan sebagai system message di tengah
-    if (status == OfferStatus.accepted || status == OfferStatus.rejected) {
+    // Offer yang sudah final (accepted/rejected/cancelled) tampil di tengah.
+    if (status != OfferStatus.pending) {
       return _buildSystemMessage(offer);
     }
 
@@ -105,6 +111,65 @@ class OfferBubble extends StatelessWidget {
                     color: AppColors.textPrimary,
                   ),
                 ),
+                if (onAccept != null || onReject != null) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (onReject != null)
+                        OutlinedButton(
+                          onPressed: onReject,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(60, 32),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            side: const BorderSide(
+                              color: AppColors.errorBase,
+                              width: 1.5,
+                            ),
+                            foregroundColor: AppColors.errorBase,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: Text(
+                            'Tolak',
+                            style: AppTextStyles.caption().copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.errorBase,
+                            ),
+                          ),
+                        ),
+                      if (onAccept != null && onReject != null)
+                        const SizedBox(width: 8),
+                      if (onAccept != null)
+                        FilledButton(
+                          onPressed: onAccept,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(60, 32),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            backgroundColor: AppColors.lime,
+                            foregroundColor: AppColors.charcoal,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: Text(
+                            'Terima',
+                            style: AppTextStyles.caption().copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.charcoal,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -139,6 +204,12 @@ class OfferBubble extends StatelessWidget {
         textColor = AppColors.textOnDark;
         statusLabel = 'Penawaran Ditolak';
         statusIcon = Icons.cancel;
+        break;
+      case OfferStatus.cancelled:
+        bgColor = AppColors.neutral300;
+        textColor = AppColors.textPrimary;
+        statusLabel = 'Penawaran Dibatalkan';
+        statusIcon = Icons.remove_circle_outline;
         break;
     }
 
@@ -200,7 +271,8 @@ class OfferBubble extends StatelessWidget {
                     ),
 
                     // Tombol Edit & Batalkan (jika pending)
-                    if (showActions && (onEdit != null || onCancel != null)) ...[
+                    if (showActions &&
+                        (onEdit != null || onCancel != null)) ...[
                       const SizedBox(height: 8),
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -214,9 +286,11 @@ class OfferBubble extends StatelessWidget {
                                     horizontal: 12, vertical: 6),
                                 side: const BorderSide(
                                     color: AppColors.charcoal, width: 1.5),
-                                backgroundColor: Colors.transparent, // Transparan
+                                backgroundColor:
+                                    Colors.transparent, // Transparan
                                 foregroundColor: AppColors.charcoal,
-                                overlayColor: AppColors.charcoal.withValues(alpha: 0.1), // Animasi click
+                                overlayColor: AppColors.charcoal
+                                    .withValues(alpha: 0.1), // Animasi click
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(8),
                                 ),
@@ -265,35 +339,49 @@ class OfferBubble extends StatelessWidget {
     );
   }
 
-  /// System message di tengah untuk offer accepted/rejected.
+  /// System message di tengah untuk offer accepted/rejected/cancelled.
   Widget _buildSystemMessage(OfferModel offer) {
     final isAccepted = offer.status == OfferStatus.accepted;
-    
+    final isRejected = offer.status == OfferStatus.rejected;
+
+    final String label;
+    final Color background;
+    final Color border;
+    final Color foreground;
+
+    if (isAccepted) {
+      label = 'Penawaran disetujui';
+      background = AppColors.successTint;
+      border = AppColors.successBase;
+      foreground = AppColors.successShade;
+    } else if (isRejected) {
+      label = 'Penawaran ditolak';
+      background = AppColors.errorTint;
+      border = AppColors.errorBase;
+      foreground = AppColors.errorShade;
+    } else {
+      label = 'Penawaran dibatalkan';
+      background = AppColors.neutral100;
+      border = AppColors.neutral400;
+      foreground = AppColors.textSecondary;
+    }
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16), // Samakan dengan chat bubble biasa
+      padding:
+          const EdgeInsets.only(bottom: 16), // Samakan dengan chat bubble biasa
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: isAccepted 
-                ? AppColors.successTint 
-                : AppColors.errorTint,
+            color: background,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: isAccepted 
-                  ? AppColors.successBase 
-                  : AppColors.errorBase,
-            ),
+            border: Border.all(color: border),
           ),
           child: Text(
-            isAccepted 
-                ? 'Penawaran disetujui' 
-                : 'Penawaran ditolak',
+            label,
             style: AppTextStyles.caption().copyWith(
               fontWeight: FontWeight.w600,
-              color: isAccepted 
-                  ? AppColors.successShade 
-                  : AppColors.errorShade,
+              color: foreground,
             ),
           ),
         ),

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
+import '../core/api_exception.dart';
 import '../models/ProductModel.dart';
 import '../repositories/product_repository.dart';
 
@@ -17,19 +20,37 @@ class ProductListController extends ChangeNotifier {
   List<ProductModel> _items = const [];
   int _page = 1;
   int _lastPage = 1;
+  int _total = 0;
 
   String? _query;
   List<String> _categories = const [];
   List<String> _conditions = const [];
   String _sort = 'terbaru';
   String? _city;
+  double? _lat;
+  double? _lng;
+  double? _radiusKm;
+  int? _minPrice;
+  int? _maxPrice;
+  bool _onlyNegotiable = false;
+
+  Timer? _debounce;
 
   ListStatus get status => _status;
   String? get error => _error;
   List<ProductModel> get items => _items;
+  int get total => _total;
   bool get hasMore => _page < _lastPage && _status != ListStatus.error;
   String get sort => _sort;
   String? get city => _city;
+  String? get query => _query;
+  List<String> get categories => _categories;
+  List<String> get conditions => _conditions;
+  int? get minPrice => _minPrice;
+  int? get maxPrice => _maxPrice;
+  double? get lat => _lat;
+  double? get lng => _lng;
+  bool get onlyNegotiable => _onlyNegotiable;
 
   Future<void> load() async {
     _status = ListStatus.loading;
@@ -47,48 +68,55 @@ class ProductListController extends ChangeNotifier {
 
   Future<void> _fetchPage(int page, {required bool append}) async {
     try {
-      final result = await _repository.fetchProducts(ProductFilter(
-        query: _query,
-        categories: _categories.isEmpty ? null : _categories,
-        conditions: _conditions.isEmpty ? null : _conditions,
-        sort: _sort,
-        city: _city,
-        page: page,
-      ));
+      final result = await _repository.fetchProducts(_filter(page));
       _page = page;
       _lastPage = result.meta.lastPage;
+      _total = result.meta.total;
       _items = append ? [..._items, ...result.items] : result.items;
       _status = ListStatus.ready;
     } catch (e) {
       _status = ListStatus.error;
-      _error = e.toString();
+      _error = e is ApiException ? e.displayMessage : e.toString();
     }
     notifyListeners();
   }
 
-  Future<void> refresh() async {
-    try {
-      final result = await _repository.fetchProducts(ProductFilter(
+  ProductFilter _filter(int page) => ProductFilter(
         query: _query,
         categories: _categories.isEmpty ? null : _categories,
         conditions: _conditions.isEmpty ? null : _conditions,
+        minPrice: _minPrice,
+        maxPrice: _maxPrice,
         sort: _sort,
         city: _city,
-        page: 1,
-      ));
+        lat: _lat,
+        lng: _lng,
+        radiusKm: _radiusKm,
+        onlyNegotiable: _onlyNegotiable,
+        page: page,
+      );
+
+  Future<void> refresh() async {
+    try {
+      final result = await _repository.fetchProducts(_filter(1));
       _page = 1;
       _lastPage = result.meta.lastPage;
+      _total = result.meta.total;
       _items = result.items;
       _status = ListStatus.ready;
       notifyListeners();
-    } catch (_) {}
+    } catch (_) {
+      // Biarkan data lama tampil; error ditangani pada load berikutnya.
+    }
   }
 
+  /// Debounce 350 ms agar tiap ketikan tidak memicu request.
   void setQuery(String q) {
     final normalized = q.trim();
     if (normalized == _query) return;
     _query = normalized.isEmpty ? null : normalized;
-    load();
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), load);
   }
 
   void setCategory(String? slug) {
@@ -123,10 +151,48 @@ class ProductListController extends ChangeNotifier {
     load();
   }
 
+  /// Set area COD; kirim koordinat agar server memfilter radius.
+  void setLocation({
+    String? kota,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+  }) {
+    _city = (kota == null || kota.isEmpty) ? null : kota;
+    _lat = lat;
+    _lng = lng;
+    _radiusKm = radiusKm;
+    load();
+  }
+
+  void setPriceRange({int? min, int? max}) {
+    if (_minPrice == min && _maxPrice == max) return;
+    _minPrice = min;
+    _maxPrice = max;
+    load();
+  }
+
+  void setNegotiableOnly(bool value) {
+    if (_onlyNegotiable == value) return;
+    _onlyNegotiable = value;
+    load();
+  }
+
   void setSort(String sort) {
     if (sort == _sort) return;
     _sort = sort;
     load();
+  }
+
+  void toggleFavoriteLocal(ProductModel p) {
+    _items = [
+      for (final item in _items)
+        if (item.id == p.id)
+          item.copyWith(isFavorite: !item.isFavorite)
+        else
+          item,
+    ];
+    notifyListeners();
   }
 
   void clearFilters() {
@@ -134,6 +200,19 @@ class ProductListController extends ChangeNotifier {
     _categories = const [];
     _conditions = const [];
     _sort = 'terbaru';
+    _city = null;
+    _lat = null;
+    _lng = null;
+    _radiusKm = null;
+    _minPrice = null;
+    _maxPrice = null;
+    _onlyNegotiable = false;
     load();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
   }
 }

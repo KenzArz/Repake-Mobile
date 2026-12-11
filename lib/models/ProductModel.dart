@@ -17,8 +17,10 @@ class ProductModel {
     this.sellerId,
     this.description,
     this.categoryName,
+    this.patokanLokasi,
     this.isNegotiable = true,
     this.favoritesCount = 0,
+    this.slug,
   });
 
   final String id;
@@ -44,11 +46,17 @@ class ProductModel {
   /// Nama kategori (mis. "Elektronik").
   final String? categoryName;
 
+  /// Patokan lokasi (hanya tersedia pada payload detail).
+  final String? patokanLokasi;
+
   /// Bisa ditawar.
   final bool isNegotiable;
 
   /// Jumlah pengguna yang memfavoritkan.
   final int favoritesCount;
+
+  /// Slug produk untuk tautan publik (`/produk/{slug}?id={id}`).
+  final String? slug;
 
   String? get primaryImage => images.isNotEmpty ? images.first : imageUrl;
 
@@ -74,8 +82,10 @@ class ProductModel {
     bool? isFavorite,
     String? description,
     String? categoryName,
+    String? patokanLokasi,
     bool? isNegotiable,
     int? favoritesCount,
+    String? slug,
   }) {
     return ProductModel(
       id: id ?? this.id,
@@ -93,8 +103,10 @@ class ProductModel {
       isFavorite: isFavorite ?? this.isFavorite,
       description: description ?? this.description,
       categoryName: categoryName ?? this.categoryName,
+      patokanLokasi: patokanLokasi ?? this.patokanLokasi,
       isNegotiable: isNegotiable ?? this.isNegotiable,
       favoritesCount: favoritesCount ?? this.favoritesCount,
+      slug: slug ?? this.slug,
     );
   }
 
@@ -160,6 +172,8 @@ class ProductModel {
       categoryName: (json['category'] is Map<String, dynamic>)
           ? (json['category'] as Map<String, dynamic>)['name'] as String?
           : null,
+      patokanLokasi: json['patokan_lokasi'] as String?,
+      slug: json['slug'] as String?,
     );
   }
 

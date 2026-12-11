@@ -6,6 +6,7 @@ class UserModel {
     required this.email,
     required this.phone,
     required this.location,
+    this.username = '',
     this.bio = '',
     this.avatarUrl,
     this.rating = 4.5,
@@ -17,6 +18,7 @@ class UserModel {
   final String email;
   final String phone;
   final String location;
+  final String username;
   final String bio;
   final String? avatarUrl;
   final double rating;
@@ -28,6 +30,7 @@ class UserModel {
     String? email,
     String? phone,
     String? location,
+    String? username,
     String? bio,
     String? avatarUrl,
     double? rating,
@@ -39,6 +42,7 @@ class UserModel {
       email: email ?? this.email,
       phone: phone ?? this.phone,
       location: location ?? this.location,
+      username: username ?? this.username,
       bio: bio ?? this.bio,
       avatarUrl: avatarUrl != null
           ? (avatarUrl.isEmpty ? null : avatarUrl)

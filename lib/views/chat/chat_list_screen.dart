@@ -1,26 +1,30 @@
 import 'package:flutter/material.dart';
 
+import '../../controllers/AuthController.dart';
+import '../../controllers/ChatController.dart';
+import '../../controllers/ProfileController.dart';
 import '../../models/ChatModel.dart';
-import '../../models/DummyData.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/navigation_helper.dart';
+import '../auth/login_popup.dart';
 import '../navigation/top_appBar.dart';
 import 'chat_room_screen.dart';
 
-/// Filter untuk daftar chat.
+/// Filter untuk daftar chat (dipetakan ke query API).
 enum ChatFilter {
-  all('Semua Pesan'),
-  buying('Membeli'),
-  selling('Menjual'),
-  unread('Belum Terbaca');
+  all('Semua Pesan', 'semua'),
+  buying('Membeli', 'membeli'),
+  selling('Menjual', 'menjual'),
+  unread('Belum Terbaca', 'belum');
 
-  const ChatFilter(this.label);
+  const ChatFilter(this.label, this.apiValue);
+
   final String label;
+  final String apiValue;
 }
 
-/// Halaman daftar percakapan chat.
-/// Menggantikan placeholder "Chat" di UserNavbar dan AdminNavbar.
+/// Halaman daftar percakapan chat (REST API `/api/v1/chats`).
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
 
@@ -29,130 +33,68 @@ class ChatListScreen extends StatefulWidget {
 }
 
 class _ChatListScreenState extends State<ChatListScreen> {
-  ChatFilter _selectedFilter = ChatFilter.all;
+  final ChatController _controller = ChatController.instance;
   final _scrollController = ScrollController();
 
-  // TODO: ganti dengan data dari ChatController.
-  // Dummy current user ID (untuk menentukan role dalam chat).
-  final String _currentUserId = 'user123';
+  ChatFilter _selectedFilter = ChatFilter.all;
 
-  late final List<ChatModel> _allChats = _dummyChats();
+  String get _currentUserId => ProfileController.instance.currentUser.id;
 
-  /// Generate dummy chat conversations sesuai wireframe.
-  /// Menggunakan produk dari DummyData untuk konsistensi.
-  List<ChatModel> _dummyChats() {
-    final now = DateTime.now();
-    final products = DummyData.products;
-
-    // Pastikan ada minimal 5 produk di DummyData
-    if (products.length < 5) {
-      throw StateError(
-          'DummyData.products harus memiliki minimal 5 produk untuk chat list');
-    }
-
-    return [
-      // Chat 1: Keyboard (pembeli = current user, ada offer pending)
-      ChatModel(
-        id: 'chat1',
-        product: products[0], // Keyboard Mechanical
-        sellerId: 'seller_midou',
-        sellerName: 'Midou_kun',
-        buyerId: _currentUserId, // Current user adalah pembeli
-        buyerName: 'Anda',
-        lastMessage: 'Barangnya masih readi bang?',
-        lastMessageTime: now.subtract(const Duration(minutes: 15)),
-        unreadCount: 0,
-      ),
-
-      // Chat 2: Sepatu (current user = pembeli, offer rejected)
-      ChatModel(
-        id: 'chat2',
-        product: products[1], // Sepatu Sneakers Nike
-        sellerId: 'seller_midou',
-        sellerName: 'Midou_kun',
-        buyerId: _currentUserId,
-        buyerName: 'Anda',
-        lastMessage: 'nawar yang ngotak mas',
-        lastMessageTime: now.subtract(const Duration(hours: 2)),
-        unreadCount: 1,
-      ),
-
-      // Chat 3: Jaket (current user = pembeli, offer accepted)
-      ChatModel(
-        id: 'chat3',
-        product: products[2], // Jaket Denim Vintage
-        sellerId: 'seller_midou',
-        sellerName: 'Midou_kun',
-        buyerId: _currentUserId,
-        buyerName: 'Anda',
-        lastMessage: 'Selamat menikmati',
-        lastMessageTime: now.subtract(const Duration(hours: 5)),
-        unreadCount: 0,
-      ),
-
-      // Chat 4: Kamera (current user = penjual, ada offer masuk)
-      ChatModel(
-        id: 'chat4',
-        product: products[3], // Kamera DSLR Canon
-        sellerId: _currentUserId, // Current user adalah penjual
-        sellerName: 'Anda',
-        buyerId: 'buyer_reza',
-        buyerName: 'Reza Auditore',
-        lastMessage: 'Boleh nego lagi gak kak?',
-        lastMessageTime: now.subtract(const Duration(hours: 1)),
-        unreadCount: 2,
-      ),
-
-      // Chat 5: Headphone (current user = penjual, belum ada offer)
-      ChatModel(
-        id: 'chat5',
-        product: products[4], // Headphone Sony WH-1000XM4
-        sellerId: _currentUserId,
-        sellerName: 'Anda',
-        buyerId: 'buyer_aldi',
-        buyerName: 'Aldi',
-        lastMessage: 'Masih garansi resmi gak?',
-        lastMessageTime: now.subtract(const Duration(minutes: 30)),
-        unreadCount: 0,
-      ),
-    ];
+  @override
+  void initState() {
+    super.initState();
+    AuthController.instance.role.addListener(_onRoleChanged);
+    // Tunda pemuatan ke setelah frame pertama: ChatController dipakai bersama
+    // oleh badge navbar, sehingga notifyListeners() saat build akan memicu
+    // "setState() called during build" pada ListenableBuilder di atasnya.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (AuthController.instance.isGuest) {
+        _controller.resetList();
+      } else {
+        _controller.loadList(filter: _selectedFilter.apiValue);
+      }
+    });
   }
 
-  /// Filter chat berdasarkan pilihan user.
-  List<ChatModel> get _filteredChats {
-    switch (_selectedFilter) {
-      case ChatFilter.all:
-        return _allChats;
-
-      case ChatFilter.buying:
-        // Tampilkan chat dimana current user = pembeli
-        return _allChats.where((c) => c.buyerId == _currentUserId).toList();
-
-      case ChatFilter.selling:
-        // Tampilkan chat dimana current user = penjual
-        return _allChats.where((c) => c.sellerId == _currentUserId).toList();
-
-      case ChatFilter.unread:
-        // Tampilkan chat dengan unread count > 0
-        return _allChats.where((c) => c.unreadCount > 0).toList();
+  void _onRoleChanged() {
+    if (AuthController.instance.isGuest) {
+      _controller.resetList();
+    } else {
+      _controller.loadList(filter: _selectedFilter.apiValue);
     }
+  }
+
+  @override
+  void dispose() {
+    AuthController.instance.role.removeListener(_onRoleChanged);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onFilterChanged(ChatFilter filter) {
+    if (filter == _selectedFilter) return;
+    setState(() => _selectedFilter = filter);
+    _controller.loadList(filter: filter.apiValue);
+  }
+
+  void _retry() {
+    _controller.loadList(filter: _selectedFilter.apiValue);
   }
 
   void _openChatRoom(ChatModel chat) {
-    Navigator.of(context).push(
+    Navigator.of(context)
+        .push(
       MaterialPageRoute(
         builder: (_) => ChatRoomScreen(
           chat: chat,
           currentUserId: _currentUserId,
         ),
       ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
+    )
+        .then((_) {
+      if (mounted) _controller.refreshList();
+    });
   }
 
   @override
@@ -165,56 +107,115 @@ class _ChatListScreenState extends State<ChatListScreen> {
             // Top AppBar tanpa search (hanya logo + profile)
             TopAppBar(
               scrollController: _scrollController,
-              showSearch: false, // Nonaktifkan search di chat list
+              showSearch: false,
               onProfileTap: () => NavigationHelper.toProfile(context),
             ),
 
             // Filter dropdown
             _FilterDropdown(
               selectedFilter: _selectedFilter,
-              onChanged: (filter) => setState(() => _selectedFilter = filter),
+              onChanged: _onFilterChanged,
             ),
 
             // Chat list
             Expanded(
-              child: _filteredChats.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.chat_bubble_outline,
-                              size: 48, color: AppColors.neutral400),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Belum ada chat',
-                            style: AppTextStyles.h5()
-                                .copyWith(color: AppColors.textMuted),
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.separated(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.only(bottom: 80),
-                      itemCount: _filteredChats.length,
-                      separatorBuilder: (_, __) => const Divider(
-                        height: 1,
-                        indent: 76,
-                        color: AppColors.borderDefault,
-                      ),
-                      itemBuilder: (context, i) {
-                        final chat = _filteredChats[i];
-                        return _ChatListTile(
-                          chat: chat,
-                          currentUserId: _currentUserId,
-                          onTap: () => _openChatRoom(chat),
-                        );
-                      },
-                    ),
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) => _buildBody(),
+              ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildBody() {
+    final status = _controller.listStatus;
+    final chats = _controller.conversations;
+
+    if (status == ChatListStatus.loading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.lime700),
+      );
+    }
+
+    if (status == ChatListStatus.error) {
+      return _ErrorState(
+        message: _controller.listError ?? 'Gagal memuat daftar chat.',
+        onRetry: _retry,
+      );
+    }
+
+    return RefreshIndicator(
+      color: AppColors.lime700,
+      onRefresh: _controller.refreshList,
+      child: chats.isEmpty
+          ? ListView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 80),
+              children: [
+                SizedBox(
+                  height: 320,
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.chat_bubble_outline,
+                          size: 48,
+                          color: AppColors.neutral400,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          AuthController.instance.isGuest
+                              ? 'Masuk untuk mulai chat'
+                              : 'Belum ada chat',
+                          style: AppTextStyles.h5()
+                              .copyWith(color: AppColors.textMuted),
+                        ),
+                        if (AuthController.instance.isGuest) ...[
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.lime,
+                              foregroundColor: AppColors.charcoal,
+                            ),
+                            onPressed: () => showLoginPopup(
+                              context,
+                              onSuccess: () => _controller.loadList(
+                                filter: _selectedFilter.apiValue,
+                              ),
+                            ),
+                            child: const Text('Masuk ke RePake'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : ListView.separated(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 80),
+              itemCount: chats.length,
+              separatorBuilder: (_, __) => const Divider(
+                height: 1,
+                indent: 76,
+                color: AppColors.borderDefault,
+              ),
+              itemBuilder: (context, i) {
+                final chat = chats[i];
+                return _ChatListTile(
+                  chat: chat,
+                  currentUserId: _currentUserId,
+                  onTap: () => _openChatRoom(chat),
+                );
+              },
+            ),
     );
   }
 }
@@ -280,7 +281,17 @@ class _ChatListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final otherUserName = chat.getOtherUserName(currentUserId);
+    final otherAvatar = chat.getOtherUserAvatar(currentUserId);
     final hasUnread = chat.unreadCount > 0;
+
+    final preview = chat.lastMessage;
+    final fromMe = chat.lastMessageSenderId != null &&
+        chat.lastMessageSenderId == currentUserId;
+    final previewText = preview == null
+        ? null
+        : fromMe
+            ? 'Anda: $preview'
+            : preview;
 
     return InkWell(
       onTap: onTap,
@@ -295,20 +306,7 @@ class _ChatListTile extends StatelessWidget {
               height: 44,
               child: Stack(
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppColors.neutral300,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.borderDefault),
-                    ),
-                    child: const Icon(
-                      Icons.person,
-                      size: 24,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
+                  _Avatar(url: otherAvatar, size: 44),
 
                   // Unread badge di kanan atas avatar
                   if (hasUnread)
@@ -386,35 +384,26 @@ class _ChatListTile extends StatelessWidget {
                   const SizedBox(height: 2),
 
                   // Preview pesan terakhir
-                  Row(
-                    children: [
-                      if (chat.lastMessage != null) ...[
-                        Expanded(
-                          child: Text(
-                            chat.isSeller(currentUserId)
-                                ? chat.lastMessage!
-                                : 'Anda: ${chat.lastMessage}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption().copyWith(
-                              color: hasUnread
-                                  ? AppColors.textPrimary
-                                  : AppColors.textSecondary,
-                              fontWeight:
-                                  hasUnread ? FontWeight.w600 : FontWeight.w400,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                  if (previewText != null)
+                    Text(
+                      previewText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption().copyWith(
+                        color: hasUnread
+                            ? AppColors.textPrimary
+                            : AppColors.textSecondary,
+                        fontWeight:
+                            hasUnread ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
                 ],
               ),
             ),
 
             const SizedBox(width: 8),
 
-            // Product thumbnail dengan gambar dari DummyData
+            // Product thumbnail
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: Container(
@@ -454,6 +443,86 @@ class _ChatListTile extends StatelessWidget {
                         color: AppColors.neutral400,
                       ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Avatar bulat dengan fallback ikon.
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.url, required this.size});
+
+  final String? url;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: AppColors.neutral300,
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.borderDefault),
+      ),
+      child: Icon(
+        Icons.person,
+        size: size * 0.55,
+        color: AppColors.textSecondary,
+      ),
+    );
+
+    if (url == null || url!.isEmpty) return fallback;
+
+    return ClipOval(
+      child: Image.network(
+        url!,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => fallback,
+      ),
+    );
+  }
+}
+
+/// Tampilan error + tombol coba lagi.
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 48,
+              color: AppColors.neutral400,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body().copyWith(color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: onRetry,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.lime,
+                foregroundColor: AppColors.charcoal,
+              ),
+              child: const Text('Coba Lagi'),
             ),
           ],
         ),

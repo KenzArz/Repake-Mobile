@@ -13,11 +13,15 @@ class OfferActionSheet extends StatefulWidget {
     required this.chat,
     required this.currentUserId,
     required this.onOfferSubmit,
+    this.initialAmount,
   });
 
   final ChatModel chat;
   final String currentUserId;
   final ValueChanged<int> onOfferSubmit; // callback dengan harga yang ditawar
+
+  /// Nominal awal (dipakai saat mengubah tawaran).
+  final int? initialAmount;
 
   @override
   State<OfferActionSheet> createState() => _OfferActionSheetState();
@@ -26,6 +30,15 @@ class OfferActionSheet extends StatefulWidget {
 class _OfferActionSheetState extends State<OfferActionSheet> {
   final _formKey = GlobalKey<FormState>();
   final _priceController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialAmount;
+    if (initial != null && initial > 0) {
+      _priceController.text = '$initial';
+    }
+  }
 
   @override
   void dispose() {
@@ -198,7 +211,7 @@ class _OfferActionSheetState extends State<OfferActionSheet> {
                     if (price == null || price <= 0) {
                       return 'Harga harus diisi dengan angka valid';
                     }
-                    if (price >= product.price) {
+                    if (price >= product.price && product.price > 0) {
                       return 'Harga tawaran harus lebih kecil dari harga awal';
                     }
                     return null;

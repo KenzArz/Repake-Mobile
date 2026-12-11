@@ -4,17 +4,25 @@ import '../../../theme/app_colors.dart';
 import '../../../theme/app_text_styles.dart';
 
 /// Bubble chat text biasa (bukan offer).
+///
+/// Bila [imageUrls] berisi, gambar pertama ditampilkan di atas teks.
+/// Untuk pesan gambar tanpa teks, tampil thumbnail (fallback `[Gambar]`).
 class ChatBubble extends StatelessWidget {
   const ChatBubble({
     super.key,
     required this.message,
     required this.isMe,
     required this.timestamp,
+    this.imageUrls = const [],
   });
 
   final String message;
   final bool isMe; // true = pesan dari current user
   final DateTime timestamp;
+  final List<String> imageUrls;
+
+  bool get _hasImage => imageUrls.isNotEmpty;
+  bool get _hasText => message.trim().isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +59,10 @@ class ChatBubble extends StatelessWidget {
                 constraints: BoxConstraints(
                   maxWidth: MediaQuery.of(context).size.width * 0.75,
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: isMe ? AppColors.lime500 : AppColors.neutral200,
                   borderRadius: BorderRadius.only(
@@ -61,18 +72,77 @@ class ChatBubble extends StatelessWidget {
                     bottomRight: Radius.circular(isMe ? 4 : 16),
                   ),
                 ),
-                child: Text(
-                  message,
-                  style: AppTextStyles.body().copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: isMe ? AppColors.charcoal : AppColors.textPrimary,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_hasImage) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.network(
+                          imageUrls.first,
+                          width: 200,
+                          fit: BoxFit.cover,
+                          loadingBuilder: (_, child, progress) {
+                            if (progress == null) return child;
+                            return const SizedBox(
+                              width: 200,
+                              height: 120,
+                              child: Center(
+                                child: SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                          errorBuilder: (_, __, ___) => _imageFallback(),
+                        ),
+                      ),
+                      if (_hasText) const SizedBox(height: 6),
+                    ],
+                    if (_hasText)
+                      Text(
+                        message,
+                        style: AppTextStyles.body().copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color:
+                              isMe ? AppColors.charcoal : AppColors.textPrimary,
+                        ),
+                      )
+                    else if (!_hasImage)
+                      Text(
+                        '[Gambar]',
+                        style: AppTextStyles.body().copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color:
+                              isMe ? AppColors.charcoal : AppColors.textPrimary,
+                        ),
+                      ),
+                  ],
                 ),
               );
             },
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _imageFallback() {
+    return Container(
+      width: 200,
+      height: 120,
+      alignment: Alignment.center,
+      color: AppColors.neutral300,
+      child: Text(
+        '[Gambar]',
+        style: AppTextStyles.caption().copyWith(color: AppColors.textSecondary),
       ),
     );
   }

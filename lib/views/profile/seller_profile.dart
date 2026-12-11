@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import '../../controllers/AuthController.dart';
 import '../../controllers/ProfileController.dart';
 import '../../controllers/SellerProfileController.dart';
-import '../../models/DummyData.dart';
+import '../../core/api_exception.dart';
 import '../../models/ProductModel.dart';
+import '../../repositories/chat_repository.dart';
+import '../../repositories/favorite_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../chat/chat_room_screen.dart';
 import '../product/product_detail.dart';
 import '../product/widgets/product_card.dart';
 import 'edit_profile_screen.dart';
@@ -41,10 +44,22 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
   @override
   void initState() {
     super.initState();
-    // Jika sellerId disediakan, load dari API
-    if (widget.sellerId != null && widget.sellerId!.isNotEmpty) {
-      _sellerController.load(widget.sellerId!);
+    final key = _resolvedSellerKey;
+    if (key != null && key.isNotEmpty) {
+      _sellerController.load(key);
     }
+  }
+
+  /// Kunci API: ID/username dari parameter, atau ID user sendiri.
+  String? get _resolvedSellerKey {
+    if (widget.sellerId != null && widget.sellerId!.isNotEmpty) {
+      return widget.sellerId;
+    }
+    if (widget.isOwnProfile) {
+      final id = ProfileController.instance.currentUser.id;
+      return id.isEmpty ? null : id;
+    }
+    return null;
   }
 
   @override
@@ -60,8 +75,8 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
-            Icon(Icons.logout_rounded, color: AppColors.errorBase, size: 24),
-            SizedBox(width: 8),
+            const Icon(Icons.logout_rounded, color: AppColors.errorBase, size: 24),
+            const SizedBox(width: 8),
             Text(
               'Konfirmasi Keluar',
               style: AppTextStyles.h5().copyWith(
@@ -119,6 +134,9 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
     if (_sellerController.status == SellerStatus.ready) {
       return _sellerController.name;
     }
+    if (widget.isOwnProfile) {
+      return ProfileController.instance.currentUser.name;
+    }
     return widget.sellerName;
   }
 
@@ -126,7 +144,33 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
     if (_sellerController.status == SellerStatus.ready) {
       return _sellerController.kota ?? 'Belum diatur';
     }
+    if (widget.isOwnProfile) {
+      final kota = ProfileController.instance.currentUser.location;
+      return kota.isEmpty ? 'Belum diatur' : kota;
+    }
     return widget.location;
+  }
+
+  String get _onlineSuffix {
+    if (_sellerController.status == SellerStatus.ready) {
+      return _sellerController.isOnline ? ' • Online' : '';
+    }
+    return ' • Online 10 menit lalu';
+  }
+
+  double get _rating => _sellerController.status == SellerStatus.ready
+      ? _sellerController.stats.rating
+      : widget.rating;
+
+  int get _reviewsCount => _sellerController.status == SellerStatus.ready
+      ? _sellerController.stats.reviewsCount
+      : 48;
+
+  String get _bio {
+    if (_sellerController.status == SellerStatus.ready) {
+      return _sellerController.bio ?? '';
+    }
+    return ProfileController.instance.currentUser.bio;
   }
 
   ImageProvider? _getAvatarImage() {
@@ -142,12 +186,12 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
     return null;
   }
 
-  /// Produk penjual (dari API atau DummyData).
+  /// Produk penjual dari API (kosong selama belum termuat).
   List<ProductModel> get _sellerProducts {
     if (_sellerController.status == SellerStatus.ready) {
       return _sellerController.products;
     }
-    return DummyData.productsForSeller(widget.sellerName, widget.location);
+    return const [];
   }
 
   @override
@@ -180,7 +224,9 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                     ),
                     const SizedBox(height: 16),
                     FilledButton(
-                      onPressed: () => _sellerController.load(widget.sellerId ?? widget.sellerName),
+                      onPressed: () => _sellerController.load(
+                        _resolvedSellerKey ?? widget.sellerName,
+                      ),
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.lime500,
                         foregroundColor: AppColors.charcoal,
@@ -200,7 +246,9 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
         final user = ProfileController.instance.currentUser;
 
         final isSelf = widget.isOwnProfile ||
-            (displayName.isNotEmpty && displayName == widget.sellerName);
+            (AuthController.instance.isUser &&
+                user.id.isNotEmpty &&
+                user.id == _sellerController.id);
 
         return Scaffold(
           backgroundColor: AppColors.surfacePage,
@@ -320,7 +368,7 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '📍 $displayLocation • Online 10 menit lalu',
+                                  '📍 $displayLocation$_onlineSuffix',
                                   style: AppTextStyles.caption().copyWith(
                                     color: AppColors.neutral600,
                                     fontSize: 13,
@@ -336,7 +384,8 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
-                                      '${widget.rating} (48 ulasan)',
+                                      '${_rating.toStringAsFixed(1)} '
+                                      '($_reviewsCount ulasan)',
                                       style: AppTextStyles.label().copyWith(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13,
@@ -349,7 +398,7 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                           ),
                         ],
                       ),
-                      if (user.bio.isNotEmpty) ...[
+                      if (_bio.isNotEmpty) ...[
                         const SizedBox(height: 12),
                         Container(
                           width: double.infinity,
@@ -363,7 +412,7 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                             border: Border.all(color: AppColors.neutral100),
                           ),
                           child: Text(
-                            user.bio,
+                            _bio,
                             style: AppTextStyles.body().copyWith(
                               fontSize: 12.5,
                               color: AppColors.neutral700,
@@ -398,7 +447,11 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                                           const EditProfileScreen(),
                                     ),
                                   );
-                                  setState(() {});
+                                  final key = _resolvedSellerKey;
+                                  if (key != null && key.isNotEmpty) {
+                                    await _sellerController.load(key);
+                                  }
+                                  if (mounted) setState(() {});
                                 },
                                 icon: const Icon(Icons.edit_outlined, size: 18),
                                 label: Text(
@@ -612,7 +665,7 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
           ),
         );
       },
-      onFavoriteTap: () {
+      onFavoriteTap: () async {
         if (AuthController.instance.isGuest) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -622,14 +675,26 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
           );
           return;
         }
-        setState(() {
-          final idx = _sellerProducts.indexWhere((p) => p.id == item.id);
-          if (idx != -1) {
-            _sellerProducts[idx] = _sellerProducts[idx].copyWith(
-              isFavorite: !_sellerProducts[idx].isFavorite,
-            );
+
+        final wasFavorite = item.isFavorite;
+        _sellerController.toggleFavoriteLocal(item.id);
+        try {
+          final result = await FavoriteRepository().toggle(item.id);
+          if (result.isFavorite != !wasFavorite) {
+            _sellerController.toggleFavoriteLocal(item.id);
           }
-        });
+        } on ApiException catch (e) {
+          _sellerController.toggleFavoriteLocal(item.id);
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.displayMessage),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        } catch (_) {
+          _sellerController.toggleFavoriteLocal(item.id);
+        }
       },
       onMoreTap: () => _showProductOptions(context, productWithSeller),
     );
@@ -701,9 +766,21 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
     );
   }
 
-  void _showChatBottomSheet(BuildContext context) {
+  Future<void> _showChatBottomSheet(BuildContext context) async {
+    final products = _sellerProducts;
+    if (products.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Penjual belum memiliki produk untuk diobrolkan.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final product = products.first;
     final msgCtrl = TextEditingController();
-    showModalBottomSheet(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -723,11 +800,13 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Chat dengan ${widget.sellerName}',
-                  style: AppTextStyles.label().copyWith(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+                Expanded(
+                  child: Text(
+                    'Chat dengan $displayName',
+                    style: AppTextStyles.label().copyWith(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -759,14 +838,53 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Pesan terkirim ke ${widget.sellerName}!'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
+                onPressed: () async {
+                  final text = msgCtrl.text.trim();
+                  final repository = ChatRepository();
+                  try {
+                    final chat = await repository.startChat(
+                      productId: product.id,
+                    );
+                    if (text.isNotEmpty) {
+                      await repository.sendMessage(
+                        chat.id,
+                        type: 'text',
+                        clientId:
+                            '${DateTime.now().microsecondsSinceEpoch}-${text.hashCode.abs()}',
+                        body: text,
+                      );
+                    }
+                    if (!context.mounted) return;
+                    Navigator.pop(ctx);
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChatRoomScreen(
+                          chat: chat,
+                          currentUserId:
+                              ProfileController.instance.currentUser.id,
+                        ),
+                      ),
+                    );
+                  } on ApiException catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(e.displayMessage),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    }
+                  } catch (_) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Gagal membuka chat. Coba lagi.'),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    }
+                  }
                 },
                 child: const Text('Kirim Pesan'),
               ),
@@ -775,5 +893,6 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
         ),
       ),
     );
+    msgCtrl.dispose();
   }
 }

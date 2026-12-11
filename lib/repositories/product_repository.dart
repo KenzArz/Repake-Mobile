@@ -1,33 +1,15 @@
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
 import '../core/api_client.dart';
 import '../core/paginated.dart';
+import '../models/ActiveOrderInfo.dart';
 import '../models/ProductModel.dart';
+import '../models/SellerStats.dart';
 
-/// Statistik singkat seorang penjual (payload detail produk).
-class SellerStats {
-  const SellerStats({
-    this.rating = 0,
-    this.reviewsCount = 0,
-    this.soldCount = 0,
-  });
-
-  final double rating;
-  final int reviewsCount;
-  final int soldCount;
-
-  factory SellerStats.fromJson(Map<String, dynamic> json) {
-    double asDouble(dynamic v) {
-      if (v is num) return v.toDouble();
-      if (v is String) return double.tryParse(v) ?? 0;
-      return 0;
-    }
-
-    return SellerStats(
-      rating: asDouble(json['rating']),
-      reviewsCount: (json['reviews_count'] as num?)?.toInt() ?? 0,
-      soldCount: (json['sold_count'] as num?)?.toInt() ?? 0,
-    );
-  }
-}
+export '../models/ActiveOrderInfo.dart';
+export '../models/SellerStats.dart';
 
 /// Bendera yang memengaruhi UI untuk user yang melihat produk ini.
 class ViewerState {
@@ -56,6 +38,7 @@ class ProductDetailData {
     required this.viewer,
     required this.similar,
     required this.hasReviewData,
+    this.activeOrder,
   });
 
   final ProductModel product;
@@ -63,35 +46,39 @@ class ProductDetailData {
   final ViewerState viewer;
   final List<ProductModel> similar;
 
+  /// Order aktif (menunggu COD) untuk produk ini, bila ada.
+  final ActiveOrderInfo? activeOrder;
+
   /// `true` bila API mengembalikan kunci `reviews` (versi dengan ulasan).
   final bool hasReviewData;
 
   factory ProductDetailData.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] is Map<String, dynamic>
-        ? json['data'] as Map<String, dynamic>
-        : <String, dynamic>{};
-
-    final sellerStats = data['seller_stats'] is Map<String, dynamic>
-        ? SellerStats.fromJson(data['seller_stats'] as Map<String, dynamic>)
+    final sellerStats = json['seller_stats'] is Map<String, dynamic>
+        ? SellerStats.fromJson(json['seller_stats'] as Map<String, dynamic>)
         : const SellerStats();
-    final viewer = data['viewer'] is Map<String, dynamic>
-        ? ViewerState.fromJson(data['viewer'] as Map<String, dynamic>)
+    final viewer = json['viewer'] is Map<String, dynamic>
+        ? ViewerState.fromJson(json['viewer'] as Map<String, dynamic>)
         : const ViewerState();
 
     List<ProductModel> similar = const [];
-    if (data['similar'] is List) {
-      similar = (data['similar'] as List)
+    if (json['similar'] is List) {
+      similar = (json['similar'] as List)
           .whereType<Map<String, dynamic>>()
           .map(ProductModel.fromJson)
           .toList();
     }
 
     return ProductDetailData(
-      product: ProductModel.fromJson(data),
+      product: ProductModel.fromJson(json),
       sellerStats: sellerStats,
       viewer: viewer,
       similar: similar,
-      hasReviewData: data.containsKey('reviews'),
+      hasReviewData: json.containsKey('reviews'),
+      activeOrder: json['active_order'] is Map<String, dynamic>
+          ? ActiveOrderInfo.fromJson(
+              json['active_order'] as Map<String, dynamic>,
+            )
+          : null,
     );
   }
 }
@@ -113,6 +100,9 @@ class ProductFilter {
     this.maxPrice,
     this.sort,
     this.city,
+    this.lat,
+    this.lng,
+    this.radiusKm,
     this.onlyNegotiable = false,
     this.page = 1,
     this.perPage = 20,
@@ -127,14 +117,27 @@ class ProductFilter {
   /// `terbaru` | `termurah` | `termahal` | `terdekat`
   final String? sort;
   final String? city;
+
+  /// Koordinat area COD terpilih. Bila diisi, server memfilter radius.
+  final double? lat;
+  final double? lng;
+
+  /// Radius km (default server 15 km).
+  final double? radiusKm;
+
   final bool onlyNegotiable;
   final int page;
   final int perPage;
+
+  bool get hasLocation => (lat != null && lng != null) || (city?.isNotEmpty ?? false);
 
   Map<String, String> toQuery() {
     final q = <String, String>{};
     if (query != null && query!.isNotEmpty) q['q'] = query!;
     if (city != null && city!.isNotEmpty) q['kota'] = city!;
+    if (lat != null) q['lat'] = '$lat';
+    if (lng != null) q['lng'] = '$lng';
+    if (radiusKm != null) q['radius'] = '$radiusKm';
     if (minPrice != null) q['min_price'] = '$minPrice';
     if (maxPrice != null) q['max_price'] = '$maxPrice';
     if (sort != null && sort!.isNotEmpty) q['sort'] = sort!;
@@ -155,54 +158,171 @@ class ProductFilter {
 
 /// Repository katalog & detail produk (consumer `/api/v1/products`).
 class ProductRepository {
-  ProductRepository({ApiClient? client}) : _client = client ?? ApiClient();
+  ProductRepository({ApiClient? client}) : _client = client ?? ApiClient.shared;
 
   final ApiClient _client;
 
   /// `GET /api/v1/products` (list + filter).
   Future<ProductListing> fetchProducts(ProductFilter filter) async {
-    final json = await _client.getData(
+    final result = await _client.get(
       '/api/v1/products',
       query: filter.toQuery(),
     );
-    final map = json is Map<String, dynamic> ? json : <String, dynamic>{};
-    final items = (map['products'] is List)
-        ? (map['products'] as List)
-            .whereType<Map<String, dynamic>>()
-            .map(ProductModel.fromJson)
-            .toList()
-        : <ProductModel>[];
-    final meta = map['meta'] is Map<String, dynamic>
-        ? Meta.fromJson(map['meta'] as Map<String, dynamic>)
-        : const Meta(currentPage: 1, perPage: 20, total: 0, lastPage: 1);
+
+    final items = result.dataList
+        .whereType<Map<String, dynamic>>()
+        .map(ProductModel.fromJson)
+        .toList();
+
+    final meta = result.meta != null
+        ? Meta.fromJson(result.meta!)
+        : Meta.singlePage(items.length);
+
     return ProductListing(items: items, meta: meta);
   }
 
   /// `GET /api/v1/products/{uuid}` — detail lengkap.
   Future<ProductDetailData> fetchProductDetail(String uuid) async {
-    final json = await _client.getData('/api/v1/products/$uuid');
-    return ProductDetailData.fromJson(json is Map<String, dynamic>
-        ? json
-        : <String, dynamic>{});
+    final result = await _client.get('/api/v1/products/$uuid');
+    return ProductDetailData.fromJson(result.dataMap);
   }
 
   /// `GET /api/v1/products/suggestions?q=...`.
   Future<List<ProductModel>> fetchSuggestions(String query) async {
-    if (query.trim().isEmpty) return const [];
-    final json = await _client.getData(
+    final normalized = query.trim();
+    if (normalized.length < 2) return const [];
+    final result = await _client.get(
       '/api/v1/products/suggestions',
-      query: {'q': query.trim()},
+      query: {'q': normalized},
     );
-    final data = json is Map<String, dynamic>
-        ? (json['data'] is Map<String, dynamic>
-            ? json['data'] as Map<String, dynamic>
-            : <String, dynamic>{})
-        : <String, dynamic>{};
-    final list = (data['products'] is List)
-        ? (data['products'] as List).whereType<Map<String, dynamic>>()
-        : <Map<String, dynamic>>[];
-    // Payload suggestions memakai `harga` string terformat & tanpa cover → pakai
-    // fallback mapping partial.
-    return list.map(ProductModel.fromJson).toList();
+    final products = result.dataMap['products'];
+    if (products is! List) return const [];
+    return products
+        .whereType<Map<String, dynamic>>()
+        .map(ProductModel.fromJson)
+        .toList();
+  }
+
+  /// `POST /api/v1/products` — pasang produk baru (multipart).
+  Future<ProductDetailData> createProduct({
+    required String judul,
+    required int categoryId,
+    required String kondisi,
+    required int harga,
+    required String deskripsi,
+    required String kota,
+    String? patokanLokasi,
+    String? codPlaceName,
+    String? province,
+    double? codLat,
+    double? codLng,
+    List<String> imagePaths = const [],
+  }) async {
+    final result = await _client.multipart(
+      '/api/v1/products',
+      fields: {
+        'judul': judul,
+        'category_id': '$categoryId',
+        'kondisi': kondisi,
+        'harga': '$harga',
+        'deskripsi': deskripsi,
+        'kota': kota,
+        if (patokanLokasi != null && patokanLokasi.isNotEmpty)
+          'patokan_lokasi': patokanLokasi,
+        if (codPlaceName != null && codPlaceName.isNotEmpty)
+          'cod_place_name': codPlaceName,
+        if (province != null && province.isNotEmpty) 'province': province,
+        if (codLat != null) 'cod_lat': '$codLat',
+        if (codLng != null) 'cod_lng': '$codLng',
+      },
+      files: {
+        'images[]': [
+          for (final path in imagePaths)
+            await http.MultipartFile.fromPath('images[]', path),
+        ],
+      },
+    );
+
+    return ProductDetailData.fromJson(result.dataMap);
+  }
+
+  /// `PUT /api/v1/products/{id}` — ubah produk milik sendiri (multipart).
+  Future<ProductDetailData> updateProduct({
+    required String id,
+    required String judul,
+    required int categoryId,
+    required String kondisi,
+    required int harga,
+    required String deskripsi,
+    required String kota,
+    String? patokanLokasi,
+    String? codPlaceName,
+    String? province,
+    double? codLat,
+    double? codLng,
+    bool? isNegotiable,
+    List<String> newImagePaths = const [],
+    List<int> deleteImageIds = const [],
+    int? coverImageId,
+  }) async {
+    final result = await _client.multipart(
+      '/api/v1/products/$id',
+      method: 'PUT',
+      fields: {
+        'judul': judul,
+        'category_id': '$categoryId',
+        'kondisi': kondisi,
+        'harga': '$harga',
+        'deskripsi': deskripsi,
+        'kota': kota,
+        if (patokanLokasi != null && patokanLokasi.isNotEmpty)
+          'patokan_lokasi': patokanLokasi,
+        if (codPlaceName != null && codPlaceName.isNotEmpty)
+          'cod_place_name': codPlaceName,
+        if (province != null && province.isNotEmpty) 'province': province,
+        if (codLat != null) 'cod_lat': '$codLat',
+        if (codLng != null) 'cod_lng': '$codLng',
+        if (isNegotiable != null) 'is_negotiable': isNegotiable ? '1' : '0',
+        if (coverImageId != null) 'cover_image_id': '$coverImageId',
+      },
+      arrayFields: {
+        if (deleteImageIds.isNotEmpty)
+          'delete_images': [for (final id in deleteImageIds) '$id'],
+      },
+      files: {
+        'images[]': [
+          for (final path in newImagePaths)
+            await http.MultipartFile.fromPath('images[]', path),
+        ],
+      },
+    );
+
+    return ProductDetailData.fromJson(result.dataMap);
+  }
+
+  /// `DELETE /api/v1/products/{id}` — hapus (soft delete) produk sendiri.
+  Future<void> deleteProduct(String id) async {
+    await _client.delete('/api/v1/products/$id');
+  }
+
+  /// `POST /api/v1/products/{id}/report` — laporkan produk.
+  Future<void> reportProduct({
+    required String id,
+    required String alasan,
+    String? keterangan,
+    File? bukti,
+  }) async {
+    await _client.multipart(
+      '/api/v1/products/$id/report',
+      fields: {
+        'alasan': alasan,
+        if (keterangan != null && keterangan.isNotEmpty)
+          'keterangan': keterangan,
+      },
+      files: {
+        if (bukti != null)
+          'bukti': [await http.MultipartFile.fromPath('bukti', bukti.path)],
+      },
+    );
   }
 }

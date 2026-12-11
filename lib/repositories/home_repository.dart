@@ -11,6 +11,9 @@ class HomePayload {
     required this.conditions,
     required this.nearby,
     required this.latest,
+    this.kota,
+    this.lat,
+    this.lng,
   });
 
   final List<BannerModel> banners;
@@ -19,73 +22,67 @@ class HomePayload {
   final List<ProductModel> nearby;
   final List<ProductModel> latest;
 
+  /// Lokasi yang dipakai server untuk menghitung "dekat kamu".
+  final String? kota;
+  final double? lat;
+  final double? lng;
+
   factory HomePayload.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] is Map<String, dynamic>
-        ? json['data'] as Map<String, dynamic>
-        : <String, dynamic>{};
+    List<T> listOf<T>(dynamic value, T Function(Map<String, dynamic>) map) {
+      if (value is! List) return const [];
+      return value.whereType<Map<String, dynamic>>().map(map).toList();
+    }
 
-    List<BannerModel> banners = const [];
-    List<CategoryModel> categories = const [];
-    List<String> conditions = const [];
-    List<ProductModel> nearby = const [];
-    List<ProductModel> latest = const [];
+    final location = json['location'] is Map<String, dynamic>
+        ? json['location'] as Map<String, dynamic>
+        : const <String, dynamic>{};
 
-    if (data['banners'] is List) {
-      banners = (data['banners'] as List)
-          .whereType<Map<String, dynamic>>()
-          .map(BannerModel.fromJson)
-          .toList();
-    }
-    if (data['categories'] is List) {
-      categories = (data['categories'] as List)
-          .whereType<Map<String, dynamic>>()
-          .map(CategoryModel.fromJson)
-          .toList();
-    }
-    if (data['conditions'] is List) {
-      conditions = (data['conditions'] as List).map((e) => '$e').toList();
-    }
-    if (data['nearby'] is List) {
-      nearby = (data['nearby'] as List)
-          .whereType<Map<String, dynamic>>()
-          .map(ProductModel.fromJson)
-          .toList();
-    }
-    if (data['latest'] is List) {
-      latest = (data['latest'] as List)
-          .whereType<Map<String, dynamic>>()
-          .map(ProductModel.fromJson)
-          .toList();
+    double? asDouble(dynamic value) {
+      if (value is num) return value.toDouble();
+      if (value is String) return double.tryParse(value);
+      return null;
     }
 
     return HomePayload(
-      banners: banners,
-      categories: categories,
-      conditions: conditions,
-      nearby: nearby,
-      latest: latest,
+      banners: listOf(json['banners'], BannerModel.fromJson),
+      categories: listOf(json['categories'], CategoryModel.fromJson),
+      conditions: json['conditions'] is List
+          ? (json['conditions'] as List).map((e) => '$e').toList()
+          : const [],
+      nearby: listOf(json['nearby'], ProductModel.fromJson),
+      latest: listOf(json['latest'], ProductModel.fromJson),
+      kota: location['kota'] as String?,
+      lat: asDouble(location['lat']),
+      lng: asDouble(location['lng']),
     );
   }
 }
 
 /// Repository data beranda (consumer `GET /api/v1/home`).
 class HomeRepository {
-  HomeRepository({ApiClient? client}) : _client = client ?? ApiClient();
+  HomeRepository({ApiClient? client}) : _client = client ?? ApiClient.shared;
 
   final ApiClient _client;
 
-  Future<HomePayload> fetchHome() async {
-    final json = await _client.getData('/api/v1/home');
-    if (json is Map<String, dynamic>) {
-      return HomePayload.fromJson(json);
+  Future<HomePayload> fetchHome({
+    String? kota,
+    double? lat,
+    double? lng,
+    List<String>? kategori,
+  }) async {
+    final query = <String, String>{};
+    if (kota != null && kota.trim().isNotEmpty) query['kota'] = kota.trim();
+    if (lat != null) query['lat'] = '$lat';
+    if (lng != null) query['lng'] = '$lng';
+    final categories = kategori ?? const <String>[];
+    for (var i = 0; i < categories.length; i++) {
+      query['kategori[$i]'] = categories[i];
     }
-    // Bentuk defensif bila `data` kosong (server masih APP_DEBUG / beda versi).
-    return const HomePayload(
-      banners: [],
-      categories: [],
-      conditions: [],
-      nearby: [],
-      latest: [],
+
+    final result = await _client.get(
+      '/api/v1/home',
+      query: query.isEmpty ? null : query,
     );
+    return HomePayload.fromJson(result.dataMap);
   }
 }

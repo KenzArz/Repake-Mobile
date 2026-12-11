@@ -14,6 +14,13 @@ analyzer:
     - ios/**
     - web/**
     - linux/**
+  errors:
+    # Flutter 3.50 menandai package:flutter/material.dart sebagai deprecated dan
+    # menawarkan migrasi ke package:material_ui/material_ui.dart. Migrasi itu
+    # belum aman di proyek ini (google_fonts 6.3.3 masih memakai
+    # package:flutter/material.dart, dan lib/main.dart tidak boleh diubah),
+    # jadi hint-nya dimatikan agar quick-fix tersebut tidak terpakai lagi.
+    deprecated_member_use: ignore
 include: package:flutter_lints/flutter.yaml
 
 linter:
@@ -28,6 +35,13 @@ linter:
   # `// ignore_for_file: name_of_lint` syntax on the line or in the file
   # producing the lint.
   rules:
+    # Nama file controller/model/view sengaja memakai PascalCase sejak awal dan
+    # lib/main.dart (yang tidak boleh diubah) mengimpor nama-nama tersebut.
+    file_names: false
+    # lib/models/DummyData.dart sengaja dibekukan (tidak boleh diubah), sehingga
+    # saran `const` di file itu tidak bisa diterapkan. Matikan lint-nya agar
+    # `flutter analyze` tetap bersih tanpa menyentuh file tersebut.
+    prefer_const_constructors: false
     # avoid_print: false  # Uncomment to disable the `avoid_print` rule
     # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
 

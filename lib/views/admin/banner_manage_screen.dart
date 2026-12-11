@@ -306,7 +306,7 @@ class _BannerImage extends StatelessWidget {
           if (loadingProgress == null) return child;
           return Container(
             color: AppColors.neutral200,
-            child: Center(
+            child: const Center(
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 valueColor: AlwaysStoppedAnimation<Color>(AppColors.neutral400),

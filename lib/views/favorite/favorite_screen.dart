@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/AuthController.dart';
-import '../../models/DummyData.dart';
+import '../../controllers/FavoriteController.dart';
 import '../../models/ProductModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/navigation_helper.dart';
 import '../auth/login_popup.dart';
+import '../navigation/main_shell.dart';
 import '../navigation/top_appBar.dart';
 import '../product/widgets/product_card.dart';
+import '../product/widgets/product_options_sheet.dart';
 
 /// Halaman Favorite - Menampilkan daftar produk yang sudah di-favorite user.
 /// Layout menggunakan grid 2 kolom yang KONSISTEN dengan landing page (home_screen).
@@ -22,30 +24,75 @@ class FavoriteScreen extends StatefulWidget {
 class _FavoriteScreenState extends State<FavoriteScreen> {
   final _scrollController = ScrollController();
   final _searchController = TextEditingController();
+  final _controller = FavoriteController();
 
-  // Ambil data dari centralized DummyData
-  late List<ProductModel> _favorites = DummyData.productsFavorites();
+  /// ID produk yang sedang diproses agar tap ganda tidak memicu dua request.
+  final Set<String> _pending = <String>{};
+
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    AuthController.instance.role.addListener(_onRoleChanged);
+    if (AuthController.instance.isGuest) {
+      _controller.reset();
+    } else {
+      _controller.load();
+    }
+  }
+
+  void _onRoleChanged() {
+    if (AuthController.instance.isGuest) {
+      _controller.reset();
+    } else {
+      _controller.load();
+    }
+  }
 
   @override
   void dispose() {
+    AuthController.instance.role.removeListener(_onRoleChanged);
+    _controller.dispose();
     _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
-  void _toggleFavorite(ProductModel p) {
+  Future<void> _toggleFavorite(ProductModel p) async {
     // Cek guest dulu
     if (AuthController.instance.isGuest) {
-      showLoginPopup(context);
+      showLoginPopup(
+        context,
+        onSuccess: () => _controller.load(),
+      );
       return;
     }
 
-    setState(() {
-      // Remove dari list favorite (unfavorite)
-      _favorites = _favorites.where((x) => x.id != p.id).toList();
-    });
+    if (!_pending.add(p.id)) return;
 
-    // TODO: Update via FavoriteController.instance.toggleFavorite(p.id)
+    final isStillFavorite = await _controller.toggle(p);
+    _pending.remove(p.id);
+
+    if (!mounted) return;
+
+    if (!isStillFavorite && _controller.error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _controller.error!,
+            style: AppTextStyles.body().copyWith(fontWeight: FontWeight.w600),
+          ),
+          backgroundColor: AppColors.errorBase,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+      return;
+    }
+
+    // Produk masih favorit (mis. hasil undo) - tidak perlu snackbar.
+    if (isStillFavorite) return;
 
     // Show snackbar feedback dengan undo action
     ScaffoldMessenger.of(context).showSnackBar(
@@ -61,11 +108,22 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
         action: SnackBarAction(
           label: 'BATAL',
           textColor: AppColors.lime,
-          onPressed: () {
-            // Restore item (undo action)
-            setState(() {
-              _favorites.add(p);
-            });
+          onPressed: () async {
+            // Toggle ulang lewat API lalu kembalikan ke posisi semula.
+            final restored = await _controller.toggle(p);
+            if (!mounted || restored) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  _controller.error ?? 'Gagal mengembalikan produk favorit.',
+                ),
+                backgroundColor: AppColors.errorBase,
+                behavior: SnackBarBehavior.floating,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            );
           },
         ),
       ),
@@ -77,72 +135,7 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
       product: p,
       onTap: () => NavigationHelper.toProductDetail(context, p),
       onFavoriteTap: () => _toggleFavorite(p),
-      onMoreTap: () {
-        _showProductOptions(p);
-      },
-    );
-  }
-
-  void _showProductOptions(ProductModel product) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppColors.surfaceElevated,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 12),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.neutral300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 20),
-              ListTile(
-                leading:
-                    const Icon(Icons.share_outlined, color: AppColors.charcoal),
-                title: const Text('Bagikan Produk'),
-                onTap: () {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Tautan "${product.title}" disalin!'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                leading:
-                    const Icon(Icons.flag_outlined, color: AppColors.errorBase),
-                title: Text(
-                  'Laporkan Produk',
-                  style: AppTextStyles.label().copyWith(
-                    color: AppColors.errorBase,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Laporan dikirim. Terima kasih!'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        );
-      },
+      onMoreTap: () => showProductOptionsSheet(context, p),
     );
   }
 
@@ -170,9 +163,6 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Hitung jumlah row untuk grid 2 kolom
-    final rowCount = (_favorites.length + 1) ~/ 2;
-
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -182,65 +172,139 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
               scrollController: _scrollController,
               searchController: _searchController,
               onSearchSubmitted: (query) {
-                // TODO: Search dalam favorite products
+                setState(() => _query = query.trim());
               },
               onProfileTap: () => NavigationHelper.toProfile(context),
             ),
             Expanded(
-              child: _favorites.isEmpty
-                  ? _buildEmptyState()
-                  : CustomScrollView(
-                      controller: _scrollController,
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      slivers: [
-                        // Header dengan jumlah item
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
-                            'Produk Favorit',
-                            subtitle: '${_favorites.length} produk tersimpan',
-                          ),
-                        ),
+              child: ListenableBuilder(
+                listenable: _controller,
+                builder: (context, _) {
+                  if (_controller.status == FavoriteStatus.loading &&
+                      _controller.isEmpty) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: AppColors.lime600),
+                    );
+                  }
 
-                        // Grid 2 kolom - SAMA PERSIS dengan landing page
-                        SliverPadding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          sliver: SliverList(
-                            delegate: SliverChildBuilderDelegate(
-                              (context, row) {
-                                final a = _favorites[row * 2];
-                                final bIndex = row * 2 + 1;
-                                final b = bIndex < _favorites.length
-                                    ? _favorites[bIndex]
-                                    : null;
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: IntrinsicHeight(
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Expanded(child: _card(a)),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: b != null
-                                              ? _card(b)
-                                              : const SizedBox.shrink(),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                              childCount: rowCount,
+                  if (_controller.status == FavoriteStatus.error &&
+                      _controller.isEmpty) {
+                    return _buildErrorState(
+                      _controller.error ?? 'Gagal memuat produk favorit.',
+                    );
+                  }
+
+                  return _buildContent();
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent() {
+    final normalizedQuery = _query.toLowerCase();
+    final items = normalizedQuery.isEmpty
+        ? _controller.items
+        : _controller.items
+            .where((p) => p.title.toLowerCase().contains(normalizedQuery))
+            .toList();
+    final rowCount = (items.length + 1) ~/ 2;
+
+    return RefreshIndicator(
+      color: AppColors.lime600,
+      onRefresh: () async {
+        if (AuthController.instance.isGuest) return;
+        await _controller.load(silent: true);
+      },
+      child: CustomScrollView(
+        controller: _scrollController,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          if (items.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: _buildEmptyState(searching: normalizedQuery.isNotEmpty),
+            )
+          else ...[
+            // Header dengan jumlah item
+            SliverToBoxAdapter(
+              child: _sectionTitle(
+                'Produk Favorit',
+                subtitle: '${items.length} produk tersimpan',
+              ),
+            ),
+
+            // Grid 2 kolom - SAMA PERSIS dengan landing page
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, row) {
+                    final a = items[row * 2];
+                    final bIndex = row * 2 + 1;
+                    final b = bIndex < items.length ? items[bIndex] : null;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: _card(a)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: b != null
+                                  ? _card(b)
+                                  : const SizedBox.shrink(),
                             ),
-                          ),
+                          ],
                         ),
+                      ),
+                    );
+                  },
+                  childCount: rowCount,
+                ),
+              ),
+            ),
 
-                        // Ruang kosong di bawah supaya tidak tertutup navbar
-                        const SliverToBoxAdapter(child: SizedBox(height: 96)),
-                      ],
-                    ),
+            // Ruang kosong di bawah supaya tidak tertutup navbar
+            const SliverToBoxAdapter(child: SizedBox(height: 96)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Error state ketika daftar favorit gagal dimuat.
+  Widget _buildErrorState(String message) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 48,
+              color: AppColors.neutral400,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body(),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => _controller.load(),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.lime500,
+                foregroundColor: AppColors.charcoal,
+              ),
+              child: const Text('Coba lagi'),
             ),
           ],
         ),
@@ -249,7 +313,7 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
   }
 
   /// Empty state ketika belum ada produk favorite
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState({bool searching = false}) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -264,8 +328,8 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
                 color: AppColors.neutral100,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
-                Icons.favorite_border,
+              child: Icon(
+                searching ? Icons.search_off_rounded : Icons.favorite_border,
                 size: 60,
                 color: AppColors.neutral400,
               ),
@@ -274,7 +338,11 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
 
             // Judul
             Text(
-              'Belum Ada Favorit',
+              AuthController.instance.isGuest
+                  ? 'Masuk untuk Favorit'
+                  : (searching
+                      ? 'Favorit Tidak Ditemukan'
+                      : 'Belum Ada Favorit'),
               style: AppTextStyles.h3().copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -284,47 +352,62 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
 
             // Deskripsi
             Text(
-              'Kamu belum menambahkan produk ke favorit.\nMulai jelajahi dan tandai produk yang kamu suka!',
+              AuthController.instance.isGuest
+                  ? 'Masuk ke RePake untuk menyimpan dan melihat produk favoritmu.'
+                  : (searching
+                      ? 'Tidak ada produk favorit yang cocok dengan pencarianmu.'
+                      : 'Kamu belum menambahkan produk ke favorit.\nMulai jelajahi dan tandai produk yang kamu suka!'),
               style: AppTextStyles.body().copyWith(
                 color: AppColors.neutral600,
                 height: 1.5,
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 32),
+            if (!searching) ...[
+              const SizedBox(height: 32),
 
-            // Tombol CTA
-            FilledButton.icon(
-              onPressed: () {
-                // Pindah ke tab Home
-                // TODO: Implement navigation to home tab
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Kembali ke Home untuk menjelajah produk!'),
-                    behavior: SnackBarBehavior.floating,
+              // Tombol CTA
+              FilledButton.icon(
+                onPressed: AuthController.instance.isGuest
+                    ? () => showLoginPopup(
+                          context,
+                          onSuccess: () => _controller.load(),
+                        )
+                    : () {
+                        final shell = MainShellScope.maybeOf(context);
+                        if (shell != null) {
+                          shell.selectTab(0);
+                        } else {
+                          Navigator.of(context).popUntil((r) => r.isFirst);
+                        }
+                      },
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.lime,
+                  foregroundColor: AppColors.charcoal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32,
+                    vertical: 16,
                   ),
-                );
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.lime,
-                foregroundColor: AppColors.charcoal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 16,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                icon: Icon(
+                  AuthController.instance.isGuest
+                      ? Icons.login_rounded
+                      : Icons.explore_outlined,
                 ),
-              ),
-              icon: const Icon(Icons.explore_outlined),
-              label: Text(
-                'Jelajahi Produk',
-                style: AppTextStyles.label().copyWith(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+                label: Text(
+                  AuthController.instance.isGuest
+                      ? 'Masuk ke RePake'
+                      : 'Jelajahi Produk',
+                  style: AppTextStyles.label().copyWith(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),

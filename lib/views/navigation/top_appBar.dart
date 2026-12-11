@@ -5,21 +5,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import '../../controllers/AuthController.dart';
+import '../../controllers/NotificationController.dart';
 import '../../controllers/ProfileController.dart';
 import '../../models/UserRole.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../auth/login_popup.dart';
+import '../admin/admin_dashboard_screen.dart';
+import '../notifications/notifications_screen.dart';
+import '../product/add_product_screen.dart';
+import 'main_shell.dart';
 
 /// Appbar Repake dengan 2 kondisi:
-/// - Expanded : logo + avatar, search bar di bawahnya (saat di paling atas)
-/// - Collapsed: logo + ikon search + avatar (saat di-scroll ke bawah)
-/// - Simple: logo + avatar saja (tanpa search) jika showSearch = false
+/// - Expanded : logo + aksi + search bar di bawahnya (saat di paling atas)
+/// - Collapsed: logo + ikon search + aksi (saat di-scroll ke bawah)
 ///
-/// Perilaku:
-/// - Scroll ke bawah -> collapse (walau sedang mengetik; keyboard ditutup).
-/// - Tap ikon search -> expanded + langsung fokus.
-/// - Tap di luar search bar -> keyboard ditutup. Kalau halaman sedang
-///   di-scroll (tidak di paling atas), appbar ikut collapse.
+/// Tata letak mengikuti website: logo RePake, tombol "+Jual", lalu avatar.
+/// Pemilih lokasi (opsional) tampil sebagai pil di bawah baris utama.
 class TopAppBar extends StatefulWidget {
   const TopAppBar({
     super.key,
@@ -28,7 +30,11 @@ class TopAppBar extends StatefulWidget {
     this.onSearchSubmitted,
     this.onProfileTap,
     this.collapseOffset = 24,
-    this.showSearch = true, // Parameter baru: default true
+    this.showSearch = true,
+    this.initiallyExpanded = true,
+    this.showLocation = false,
+    this.locationLabel = 'Pilih Lokasimu',
+    this.onLocationTap,
   });
 
   /// Controller dari ListView/ScrollView di bawah appbar.
@@ -39,9 +45,17 @@ class TopAppBar extends StatefulWidget {
 
   /// Seberapa jauh scroll (px) sebelum appbar mengecil.
   final double collapseOffset;
-  
-  /// Tampilkan search bar atau tidak. Jika false, hanya logo + profile.
+
+  /// Tampilkan search bar atau tidak. Jika false, hanya logo + aksi.
   final bool showSearch;
+
+  /// Mulai dengan search bar terbuka (mis. halaman katalog).
+  final bool initiallyExpanded;
+
+  /// Tampilkan pil pemilih lokasi di bawah baris utama.
+  final bool showLocation;
+  final String locationLabel;
+  final VoidCallback? onLocationTap;
 
   @override
   State<TopAppBar> createState() => _TopAppBarState();
@@ -49,7 +63,11 @@ class TopAppBar extends StatefulWidget {
 
 class _TopAppBarState extends State<TopAppBar> {
   final _focusNode = FocusNode();
-  bool _expanded = true;
+  late bool _expanded;
+
+  /// Apakah pengguna pernah menggeser halaman. Mencegah appbar otomatis
+  /// membuka kolom pencarian saat controller pertama kali menempel (offset 0).
+  bool _userScrolled = false;
 
   bool get _isScrolledDown =>
       widget.scrollController.hasClients &&
@@ -58,8 +76,17 @@ class _TopAppBarState extends State<TopAppBar> {
   @override
   void initState() {
     super.initState();
+    _expanded = widget.initiallyExpanded;
     widget.scrollController.addListener(_onScroll);
     _focusNode.addListener(_onFocusChange);
+    AuthController.instance.role.addListener(_onRoleChanged);
+    // Muat badge notifikasi sekali (hanya untuk pengguna yang sudah masuk).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (AuthController.instance.role.value != UserRole.guest) {
+        NotificationController.instance.loadUnread();
+      }
+    });
   }
 
   @override
@@ -74,18 +101,55 @@ class _TopAppBarState extends State<TopAppBar> {
   @override
   void dispose() {
     widget.scrollController.removeListener(_onScroll);
+    AuthController.instance.role.removeListener(_onRoleChanged);
     _focusNode.removeListener(_onFocusChange);
     _focusNode.dispose();
     super.dispose();
+  }
+
+  /// Segarkan badge ketika pengguna selesai login.
+  void _onRoleChanged() {
+    if (AuthController.instance.role.value == UserRole.guest) return;
+    NotificationController.instance.loadUnread(force: true);
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+    );
+    if (!mounted) return;
+    NotificationController.instance.loadUnread(force: true);
+  }
+
+  /// Tombol "+Jual": pindah ke tab Jual bila sedang di dalam MainShell,
+  /// atau buka form jual sebagai halaman baru.
+  void _openSell() {
+    if (AuthController.instance.isGuest) {
+      showLoginPopup(context);
+      return;
+    }
+    final shell = MainShellScope.maybeOf(context);
+    if (shell != null) {
+      shell.selectTab(2);
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const AddProductScreen()),
+    );
   }
 
   void _onScroll() {
     final c = widget.scrollController;
     if (!c.hasClients) return;
 
-    // Di paling atas -> selalu tampil penuh.
+    if (c.position.userScrollDirection != ScrollDirection.idle) {
+      _userScrolled = true;
+    }
+
+    // Di paling atas -> tampil penuh, tapi hanya bila pengguna memang pernah
+    // menggeser. Tanpa ini appbar langsung terbuka saat pertama kali dirender.
     if (c.offset <= 0) {
-      _setExpanded(true);
+      if (_userScrolled) _setExpanded(true);
       return;
     }
 
@@ -129,7 +193,7 @@ class _TopAppBarState extends State<TopAppBar> {
         color: AppColors.surfacePage,
         border: Border(bottom: BorderSide(color: AppColors.borderDefault)),
       ),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -137,28 +201,85 @@ class _TopAppBarState extends State<TopAppBar> {
             height: 40,
             child: Row(
               children: [
+                // Logo + wordmark (mengikuti website).
                 Expanded(
-                  child: Text('Repake', style: AppTextStyles.h3()),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.asset(
+                          'assets/images/repake_logo.jpg',
+                          width: 30,
+                          height: 30,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'RePake',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.h3().copyWith(fontSize: 24),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                // Tampilkan search icon hanya jika showSearch = true
+                // Ikon search saat collapsed.
                 if (widget.showSearch)
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
                     child: _expanded
-                        ? const SizedBox(key: ValueKey('no-search'))
+                        ? const SizedBox(key: ValueKey('no-search'), width: 4)
                         : IconButton(
                             key: const ValueKey('search-icon'),
                             onPressed: _openSearch,
                             icon: const Icon(Icons.search),
                             color: AppColors.textPrimary,
                             tooltip: 'Cari',
+                            visualDensity: VisualDensity.compact,
                           ),
                   ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 2),
+                _SellButton(onTap: _openSell),
+                // Ikon notifikasi & pesanan hanya untuk pengguna yang sudah masuk.
+                ValueListenableBuilder<UserRole>(
+                  valueListenable: AuthController.instance.role,
+                  builder: (context, role, _) {
+                    if (role == UserRole.guest) {
+                      return const SizedBox.shrink();
+                    }
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (role == UserRole.admin)
+                          _AdminDashboardButton(
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => const AdminDashboardScreen(),
+                              ),
+                            ),
+                          ),
+                        _NotificationBell(onTap: _openNotifications),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(width: 2),
                 _ProfileButton(onTap: widget.onProfileTap),
               ],
             ),
           ),
+          // Pil lokasi (opsional).
+          if (widget.showLocation)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: _LocationPill(
+                label: widget.locationLabel,
+                onTap: widget.onLocationTap,
+              ),
+            ),
           // Search field hanya ditampilkan jika showSearch = true
           if (widget.showSearch)
             AnimatedSize(
@@ -167,7 +288,7 @@ class _TopAppBarState extends State<TopAppBar> {
               alignment: Alignment.topCenter,
               child: _expanded
                   ? Padding(
-                      padding: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.only(top: 10),
                       child: _SearchField(
                         controller: widget.searchController,
                         focusNode: _focusNode,
@@ -177,6 +298,90 @@ class _TopAppBarState extends State<TopAppBar> {
                   : const SizedBox(width: double.infinity),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Tombol hijau "+Jual" di header.
+class _SellButton extends StatelessWidget {
+  const _SellButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.lime,
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        splashColor: AppColors.charcoal.withAlpha(40),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          child: Text(
+            '+Jual',
+            style: AppTextStyles.label().copyWith(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.charcoal,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pil lokasi di bawah header (mirip "Pilih Lokasimu" pada website).
+class _LocationPill extends StatelessWidget {
+  const _LocationPill({required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surfacePage,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: AppColors.neutral300),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 42,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.place_outlined,
+                size: 18,
+                color: AppColors.neutral600,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.body().copyWith(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              const Icon(
+                Icons.keyboard_arrow_down,
+                size: 20,
+                color: AppColors.neutral600,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -306,14 +511,14 @@ class _ProfileButton extends StatelessWidget {
                   highlightColor: AppColors.charcoal.withAlpha(50),
                   hoverColor: AppColors.charcoal.withAlpha(25),
                   child: SizedBox(
-                    width: 36,
-                    height: 36,
+                    width: 34,
+                    height: 34,
                     child: avatarImage != null
                         ? Ink.image(
                             image: avatarImage,
                             fit: BoxFit.cover,
-                            width: 36,
-                            height: 36,
+                            width: 34,
+                            height: 34,
                           )
                         : const Center(
                             child: Icon(
@@ -329,6 +534,101 @@ class _ProfileButton extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+/// Ikon lonceng dengan badge jumlah notifikasi belum dibaca.
+class _NotificationBell extends StatelessWidget {
+  const _NotificationBell({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: NotificationController.instance,
+      builder: (context, _) {
+        final count = NotificationController.instance.unreadCount;
+        return SizedBox(
+          width: 34,
+          height: 34,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                onPressed: onTap,
+                tooltip: 'Notifikasi',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 34,
+                  height: 34,
+                ),
+                iconSize: 21,
+                color: AppColors.textPrimary,
+                icon: const Icon(Icons.notifications_none_rounded),
+              ),
+              if (count > 0)
+                Positioned(
+                  right: 1,
+                  top: 1,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      constraints: const BoxConstraints(minWidth: 15),
+                      decoration: BoxDecoration(
+                        color: AppColors.errorBase,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppColors.surfacePage,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Text(
+                        count > 99 ? '99+' : '$count',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.smallLabel().copyWith(
+                          color: AppColors.textOnDark,
+                          fontSize: 9,
+                          height: 1.2,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Ikon pintasan menuju Dashboard Admin (hanya untuk peran admin).
+class _AdminDashboardButton extends StatelessWidget {
+  const _AdminDashboardButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 34,
+      height: 34,
+      child: IconButton(
+        onPressed: onTap,
+        tooltip: 'Dashboard Admin',
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+        iconSize: 21,
+        color: AppColors.textPrimary,
+        icon: const Icon(Icons.dashboard_outlined),
+      ),
     );
   }
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../core/api_exception.dart';
 import '../models/DummyData.dart';
 import '../models/ProductModel.dart';
+import '../repositories/favorite_repository.dart';
 import '../repositories/product_repository.dart';
 
 enum DetailStatus { loading, ready, error }
@@ -20,9 +22,12 @@ class ProductDetailController extends ChangeNotifier {
   }
 
   final ProductRepository _repository = ProductRepository();
+  final FavoriteRepository _favoriteRepository = FavoriteRepository();
 
   late ProductModel _product;
   late bool _isFavorite;
+  bool _favoriteBusy = false;
+  String? _favoriteError;
   DetailStatus _status = DetailStatus.loading;
   String? _error;
   int _selectedImageIndex = 0;
@@ -30,12 +35,15 @@ class ProductDetailController extends ChangeNotifier {
   List<ProductModel> _similarProducts = const [];
   SellerStats _sellerStats = const SellerStats();
   ViewerState _viewer = const ViewerState();
+  ActiveOrderInfo? _activeOrder;
 
   late final TextEditingController offerController;
 
   // --- GETTERS ---
   ProductModel get product => _product;
   bool get isFavorite => _isFavorite;
+  String? get favoriteError => _favoriteError;
+  bool get favoriteBusy => _favoriteBusy;
   DetailStatus get status => _status;
   String? get error => _error;
   int get selectedImageIndex => _selectedImageIndex;
@@ -44,6 +52,7 @@ class ProductDetailController extends ChangeNotifier {
   String get activeImageUrl => _images.isEmpty ? '' : _images[_selectedImageIndex];
   SellerStats get sellerStats => _sellerStats;
   ViewerState get viewer => _viewer;
+  ActiveOrderInfo? get activeOrder => _activeOrder;
   bool get hasLoaded => _status == DetailStatus.ready;
 
   // --- INIT ---
@@ -53,9 +62,9 @@ class ProductDetailController extends ChangeNotifier {
   }
 
   void _initSimilarProducts(List<ProductModel> products) {
-    _similarProducts = products.isNotEmpty
-        ? products
-        : DummyData.products.take(4).map((p) => p.copyWith(id: 'sim_${p.id}')).toList();
+    // Jangan tampilkan produk dummy: rekomendasi kosong lebih jujur daripada
+    // produk palsu yang tidak bisa dibuka.
+    _similarProducts = products;
   }
 
   /// Muat detail penuh produk dari API.
@@ -74,6 +83,7 @@ class ProductDetailController extends ChangeNotifier {
       _isFavorite = data.product.isFavorite;
       _sellerStats = data.sellerStats;
       _viewer = data.viewer;
+      _activeOrder = data.activeOrder;
       offerController.text = formatRupiahDigits(data.product.price);
       _initImages();
       _initSimilarProducts(data.similar);
@@ -87,6 +97,43 @@ class ProductDetailController extends ChangeNotifier {
   }
 
   // --- ACTIONS ---
+  /// Toggle favorit pada produk rekomendasi (optimistis + rollback).
+  Future<void> toggleSimilarFavorite(ProductModel p) async {
+    final index = _similarProducts.indexWhere((item) => item.id == p.id);
+    if (index == -1) return;
+    _favoriteError = null;
+    final previous = _similarProducts[index].isFavorite;
+    _similarProducts = [
+      for (final item in _similarProducts)
+        if (item.id == p.id) item.copyWith(isFavorite: !previous) else item,
+    ];
+    notifyListeners();
+
+    try {
+      final result = await _favoriteRepository.toggle(p.id);
+      if (result.isFavorite == previous) {
+        _similarProducts = [
+          for (final item in _similarProducts)
+            if (item.id == p.id) item.copyWith(isFavorite: previous) else item,
+        ];
+        notifyListeners();
+      }
+    } on ApiException catch (e) {
+      _similarProducts = [
+        for (final item in _similarProducts)
+          if (item.id == p.id) item.copyWith(isFavorite: previous) else item,
+      ];
+      _favoriteError = e.displayMessage;
+      notifyListeners();
+    } catch (_) {
+      _similarProducts = [
+        for (final item in _similarProducts)
+          if (item.id == p.id) item.copyWith(isFavorite: previous) else item,
+      ];
+      notifyListeners();
+    }
+  }
+
   void selectImage(int index) {
     if (index >= 0 && index < _images.length && index != _selectedImageIndex) {
       _selectedImageIndex = index;
@@ -94,10 +141,35 @@ class ProductDetailController extends ChangeNotifier {
     }
   }
 
-  void toggleFavorite() {
-    _isFavorite = !_isFavorite;
+  /// Toggle favorit lewat API. Mengembalikan `true` bila berhasil.
+  Future<bool> toggleFavorite() async {
+    if (_favoriteBusy) return false;
+    _favoriteBusy = true;
+    _favoriteError = null;
+    final previous = _isFavorite;
+    _isFavorite = !previous;
     _product = _product.copyWith(isFavorite: _isFavorite);
     notifyListeners();
+
+    try {
+      final result = await _favoriteRepository.toggle(_product.id);
+      _isFavorite = result.isFavorite;
+      _product = _product.copyWith(isFavorite: _isFavorite);
+      return true;
+    } on ApiException catch (e) {
+      _isFavorite = previous;
+      _product = _product.copyWith(isFavorite: previous);
+      _favoriteError = e.displayMessage;
+      return false;
+    } catch (_) {
+      _isFavorite = previous;
+      _product = _product.copyWith(isFavorite: previous);
+      _favoriteError = 'Gagal menyimpan favorit. Coba lagi.';
+      return false;
+    } finally {
+      _favoriteBusy = false;
+      notifyListeners();
+    }
   }
 
   void setOfferAmount(int amount) {

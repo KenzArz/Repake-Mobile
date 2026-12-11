@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../controllers/ChatController.dart';
 import '../../models/ChatModel.dart';
 import '../../models/MessageModel.dart';
 import '../../models/OfferModel.dart';
@@ -11,6 +12,9 @@ import 'widgets/offer_bubble.dart';
 import 'widgets/product_card_chat.dart';
 
 /// Halaman chat room 1-on-1 dengan product card dan offer system.
+///
+/// Data dimuat dari REST API (`GET /api/v1/chats/{id}`) lalu diperbarui
+/// dengan polling tiap 3 detik (`/messages?after=<lastId>`).
 class ChatRoomScreen extends StatefulWidget {
   const ChatRoomScreen({
     super.key,
@@ -26,235 +30,139 @@ class ChatRoomScreen extends StatefulWidget {
 }
 
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
+  late final ChatController _controller;
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
+
   bool _showAttachMenu = false;
+  int _lastMessageCount = -1;
 
-  late final List<MessageModel> _messages = _dummyMessages();
-
-  /// Generate dummy messages sesuai wireframe.
-  List<MessageModel> _dummyMessages() {
-    final now = DateTime.now();
-
-    // Berbeda untuk setiap chat ID
-    if (widget.chat.id == 'chat1') {
-      // Chat dengan keyboard, ada offer pending
-      return [
-        MessageModel(
-          id: 'm1',
-          chatId: widget.chat.id,
-          senderId: widget.currentUserId,
-          message: 'Halo bang',
-          timestamp: now.subtract(const Duration(minutes: 20)),
-        ),
-        MessageModel(
-          id: 'm2',
-          chatId: widget.chat.id,
-          senderId: widget.currentUserId,
-          message: 'Barangnya redi gak?',
-          timestamp: now.subtract(const Duration(minutes: 19)),
-        ),
-        MessageModel(
-          id: 'm3',
-          chatId: widget.chat.id,
-          senderId: widget.chat.sellerId,
-          message: 'redi stok bang',
-          timestamp: now.subtract(const Duration(minutes: 18)),
-        ),
-        MessageModel(
-          id: 'm4',
-          chatId: widget.chat.id,
-          senderId: widget.chat.sellerId,
-          message: 'nego bisa?',
-          timestamp: now.subtract(const Duration(minutes: 17)),
-        ),
-        MessageModel(
-          id: 'm5',
-          chatId: widget.chat.id,
-          senderId: widget.currentUserId,
-          message: 'sok atuh',
-          timestamp: now.subtract(const Duration(minutes: 16)),
-        ),
-        MessageModel(
-          id: 'm6',
-          chatId: widget.chat.id,
-          senderId: widget.chat.sellerId,
-          message: 'klik icon uang di bawah',
-          timestamp: now.subtract(const Duration(minutes: 15)),
-        ),
-        // Offer message (pending)
-        MessageModel(
-          id: 'm7',
-          chatId: widget.chat.id,
-          senderId: widget.currentUserId,
-          messageType: MessageType.offer,
-          offerData: const OfferModel(
-            offeredPrice: 600000,
-            status: OfferStatus.pending,
-          ),
-          timestamp: now.subtract(const Duration(minutes: 14)),
-        ),
-      ];
-    } else if (widget.chat.id == 'chat2') {
-      // Chat sepatu, offer ditolak
-      return [
-        MessageModel(
-          id: 'm1',
-          chatId: widget.chat.id,
-          senderId: widget.currentUserId,
-          message: 'Bang ini sepatu masih ori kan?',
-          timestamp: now.subtract(const Duration(hours: 3)),
-        ),
-        MessageModel(
-          id: 'm2',
-          chatId: widget.chat.id,
-          senderId: widget.chat.sellerId,
-          message: 'ori dong mas, ada box lengkap',
-          timestamp: now.subtract(const Duration(hours: 2, minutes: 55)),
-        ),
-        // Offer rejected
-        MessageModel(
-          id: 'm3',
-          chatId: widget.chat.id,
-          senderId: widget.currentUserId,
-          messageType: MessageType.offer,
-          offerData: const OfferModel(
-            offeredPrice: 400000,
-            status: OfferStatus.rejected,
-          ),
-          timestamp: now.subtract(const Duration(hours: 2, minutes: 50)),
-        ),
-        MessageModel(
-          id: 'm4',
-          chatId: widget.chat.id,
-          senderId: widget.chat.sellerId,
-          message: 'nawar yang ngotak mas',
-          timestamp: now.subtract(const Duration(hours: 2)),
-        ),
-      ];
-    } else if (widget.chat.id == 'chat3') {
-      // Chat kemeja, offer accepted
-      return [
-        MessageModel(
-          id: 'm1',
-          chatId: widget.chat.id,
-          senderId: widget.currentUserId,
-          message: 'Masih ada gak bang?',
-          timestamp: now.subtract(const Duration(hours: 6)),
-        ),
-        MessageModel(
-          id: 'm2',
-          chatId: widget.chat.id,
-          senderId: widget.chat.sellerId,
-          message: 'masih dong',
-          timestamp: now.subtract(const Duration(hours: 5, minutes: 55)),
-        ),
-        // Offer accepted
-        MessageModel(
-          id: 'm3',
-          chatId: widget.chat.id,
-          senderId: widget.currentUserId,
-          messageType: MessageType.offer,
-          offerData: const OfferModel(
-            offeredPrice: 130000,
-            status: OfferStatus.accepted,
-          ),
-          timestamp: now.subtract(const Duration(hours: 5, minutes: 30)),
-        ),
-        MessageModel(
-          id: 'm4',
-          chatId: widget.chat.id,
-          senderId: widget.chat.sellerId,
-          message: 'Selamat menikmati',
-          timestamp: now.subtract(const Duration(hours: 5)),
-        ),
-      ];
-    } else if (widget.chat.id == 'chat4') {
-      // Chat laptop (current user = seller, ada offer masuk)
-      return [
-        MessageModel(
-          id: 'm1',
-          chatId: widget.chat.id,
-          senderId: widget.chat.buyerId,
-          message: 'Kak ini laptop masih garansi?',
-          timestamp: now.subtract(const Duration(hours: 2)),
-        ),
-        MessageModel(
-          id: 'm2',
-          chatId: widget.chat.id,
-          senderId: widget.currentUserId,
-          message: 'masih dong, garansi resmi 2 tahun',
-          timestamp: now.subtract(const Duration(hours: 1, minutes: 55)),
-        ),
-        // Offer dari buyer (pending)
-        MessageModel(
-          id: 'm3',
-          chatId: widget.chat.id,
-          senderId: widget.chat.buyerId,
-          messageType: MessageType.offer,
-          offerData: const OfferModel(
-            offeredPrice: 11000000,
-            status: OfferStatus.pending,
-          ),
-          timestamp: now.subtract(const Duration(hours: 1, minutes: 30)),
-        ),
-        MessageModel(
-          id: 'm4',
-          chatId: widget.chat.id,
-          senderId: widget.chat.buyerId,
-          message: 'Boleh nego lagi gak kak?',
-          timestamp: now.subtract(const Duration(hours: 1)),
-        ),
-      ];
-    }
-
-    // Default chat kosong
-    return [];
+  @override
+  void initState() {
+    super.initState();
+    _controller = ChatController(initialConversation: widget.chat);
+    _messageController.addListener(_onInputChanged);
+    _init();
   }
 
-  /// Cek apakah ada offer dengan status pending atau accepted.
-  OfferModel? get _activeOffer {
-    final offerMessages = _messages.where(
-      (m) =>
-          m.messageType == MessageType.offer &&
-          (m.offerData?.status == OfferStatus.pending ||
-              m.offerData?.status == OfferStatus.accepted),
+  Future<void> _init() async {
+    await _controller.openConversation(
+      widget.chat.id,
+      currentUserId: widget.currentUserId,
     );
-    return offerMessages.isNotEmpty
-        ? offerMessages.last.offerData
-        : null;
+    if (!mounted) return;
+    _controller.startPolling();
+    _scheduleScrollToBottom();
+  }
+
+  void _onInputChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  void _scheduleScrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+    });
   }
 
   @override
   void dispose() {
+    _messageController.removeListener(_onInputChanged);
+    _controller.stopPolling();
+    _controller.dispose();
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _showOfferSheet() {
-    showModalBottomSheet(
+  // ---------------------------------------------------------------------------
+  // ACTIONS
+  // ---------------------------------------------------------------------------
+
+  Future<void> _sendText() async {
+    final text = _messageController.text.trim();
+    if (text.isEmpty || _controller.isSending) return;
+
+    final ok = await _controller.sendText(text);
+    if (!mounted) return;
+
+    if (ok) {
+      _messageController.clear();
+    } else {
+      _showSnack(_controller.roomError ?? 'Gagal mengirim pesan.');
+    }
+  }
+
+  Future<void> _handleAction(Future<bool> action) async {
+    final ok = await action;
+    if (!mounted) return;
+    if (!ok) {
+      _showSnack(_controller.roomError ?? 'Gagal memproses permintaan.');
+    }
+  }
+
+  Future<void> _showOfferSheet({int? initialAmount, String? messageId}) async {
+    final chat = _controller.conversation ?? widget.chat;
+
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => OfferActionSheet(
-        chat: widget.chat,
+      builder: (sheetContext) => OfferActionSheet(
+        chat: chat,
         currentUserId: widget.currentUserId,
+        initialAmount: initialAmount,
         onOfferSubmit: (price) {
-          // TODO: kirim offer ke backend
-          Navigator.pop(context);
+          Navigator.of(sheetContext).pop();
+          if (messageId != null) {
+            _handleAction(_controller.updateOffer(messageId, price));
+          } else {
+            _handleAction(_controller.sendOffer(price));
+          }
         },
       ),
     );
   }
 
-  void _showAttachOptions() {
+  Future<void> _showMarkSoldDialog() async {
+    final completionType = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Tandai Produk Terjual'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop('stock_out'),
+            child: const Text('Stok habis (produk terjual)'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop('stock_available'),
+            child: const Text('Stok masih tersedia'),
+          ),
+        ],
+      ),
+    );
+
+    if (completionType == null || !mounted) return;
+    await _handleAction(
+      _controller.markSold(completionType: completionType),
+    );
+  }
+
+  void _showSnack(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  void _toggleAttachMenu() {
     setState(() => _showAttachMenu = !_showAttachMenu);
   }
 
   void _onAttachImage() {
     setState(() => _showAttachMenu = false);
-    // TODO: implement image picker
+    _showSnack('Kirim gambar belum tersedia.');
   }
 
   void _onAttachOffer() {
@@ -262,10 +170,38 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     _showOfferSheet();
   }
 
+  // ---------------------------------------------------------------------------
+  // BUILD
+  // ---------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
-    final otherUserName = widget.chat.getOtherUserName(widget.currentUserId);
-    final isSeller = widget.chat.isSeller(widget.currentUserId);
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final messages = _controller.messages;
+        if (messages.length != _lastMessageCount) {
+          _lastMessageCount = messages.length;
+          _scheduleScrollToBottom();
+        }
+        return _buildScaffold();
+      },
+    );
+  }
+
+  Widget _buildScaffold() {
+    final chat = _controller.conversation ?? widget.chat;
+    final currentUserId = widget.currentUserId;
+    final isSeller = chat.isSeller(currentUserId);
+    final otherName = chat.getOtherUserName(currentUserId);
+    final otherAvatar = chat.getOtherUserAvatar(currentUserId);
+    final online = _controller.otherUserOnline;
+
+    final activeOffer = _controller.activeOffer;
+    final activeOfferId = activeOffer?.id;
+    final canRespondToOffer = activeOfferId != null &&
+        isSeller &&
+        activeOffer?.offerData?.status == OfferStatus.pending;
 
     return Scaffold(
       appBar: AppBar(
@@ -277,29 +213,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         ),
         title: Row(
           children: [
-            // Avatar
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: AppColors.neutral300,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.borderDefault),
-              ),
-              child: const Icon(
-                Icons.person,
-                size: 20,
-                color: AppColors.textSecondary,
-              ),
-            ),
+            _HeaderAvatar(url: otherAvatar, online: online),
             const SizedBox(width: 12),
-            // Name + online status
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    otherUserName,
+                    otherName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.label().copyWith(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -307,10 +230,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     ),
                   ),
                   Text(
-                    'Online 2 jam lalu',
+                    online ? 'Online' : 'Offline',
                     style: AppTextStyles.caption().copyWith(
                       fontSize: 11,
-                      color: AppColors.textSecondary,
+                      color: online
+                          ? AppColors.successBase
+                          : AppColors.textSecondary,
                     ),
                   ),
                 ],
@@ -319,82 +244,46 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.more_vert, color: AppColors.textPrimary),
-            onPressed: () {
-              // TODO: menu chat options
-            },
-          ),
+          if (_controller.canMarkSold)
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, color: AppColors.textPrimary),
+              onSelected: (value) {
+                if (value == 'sold') _showMarkSoldDialog();
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'sold',
+                  child: Text('Tandai Terjual'),
+                ),
+              ],
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: Icon(Icons.more_vert, color: AppColors.textPrimary),
+            ),
         ],
       ),
       body: Column(
         children: [
-          // Product card (sticky di atas jika ada offer)
-          if (_activeOffer != null)
-            ProductCardChat(
-              chat: widget.chat,
-              offer: _activeOffer,
-              currentUserId: widget.currentUserId,
-              onTap: () {
-                // TODO: buka product detail
-              },
-              onAccept: isSeller
-                  ? () {
-                      // TODO: accept offer
-                    }
-                  : null,
-              onReject: isSeller
-                  ? () {
-                      // TODO: reject offer
-                    }
-                  : null,
-            ),
+          // Product card selalu tampil; badge/aksi hanya bila ada offer.
+          ProductCardChat(
+            chat: chat,
+            offer: activeOffer?.offerData,
+            currentUserId: currentUserId,
+            onTap: () {
+              // Detail produk ditangani modul lain; no-op di sini.
+            },
+            onAccept: canRespondToOffer
+                ? () => _handleAction(_controller.acceptOffer(activeOfferId))
+                : null,
+            onReject: canRespondToOffer
+                ? () => _handleAction(_controller.rejectOffer(activeOfferId))
+                : null,
+          ),
 
           // Chat messages
-          Expanded(
-            child: _messages.isEmpty
-                ? Center(
-                    child: Text(
-                      'Mulai percakapan',
-                      style: AppTextStyles.body()
-                          .copyWith(color: AppColors.textMuted),
-                    ),
-                  )
-                : ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                    reverse: false,
-                    itemCount: _messages.length,
-                    itemBuilder: (context, i) {
-                      final message = _messages[i];
-                      final isMe = message.senderId == widget.currentUserId;
-
-                      if (message.messageType == MessageType.offer) {
-                        return OfferBubble(
-                          message: message,
-                          isMe: isMe,
-                          isSeller: isSeller,
-                          onEdit: isMe && !isSeller
-                              ? () {
-                                  // TODO: edit offer
-                                }
-                              : null,
-                          onCancel: isMe && !isSeller
-                              ? () {
-                                  // TODO: cancel offer
-                                }
-                              : null,
-                        );
-                      }
-
-                      return ChatBubble(
-                        message: message.message ?? '',
-                        isMe: isMe,
-                        timestamp: message.timestamp,
-                      );
-                    },
-                  ),
-          ),
+          Expanded(child: _buildMessages(currentUserId, isSeller)),
 
           // Input area
           _buildInputArea(),
@@ -403,7 +292,103 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
+  Widget _buildMessages(String currentUserId, bool isSeller) {
+    if (_controller.roomLoading && _controller.messages.isEmpty) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.lime700),
+      );
+    }
+
+    if (_controller.roomError != null && _controller.messages.isEmpty) {
+      return _RoomErrorState(
+        message: _controller.roomError!,
+        onRetry: _init,
+      );
+    }
+
+    final messages = _controller.messages;
+    if (messages.isEmpty) {
+      return Center(
+        child: Text(
+          'Mulai percakapan',
+          style: AppTextStyles.body().copyWith(color: AppColors.textMuted),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      itemCount: messages.length,
+      itemBuilder: (context, i) {
+        return _buildMessage(messages[i], currentUserId, isSeller);
+      },
+    );
+  }
+
+  Widget _buildMessage(
+    MessageModel message,
+    String currentUserId,
+    bool isSeller,
+  ) {
+    final isMe = message.senderId == currentUserId;
+
+    switch (message.messageType) {
+      case MessageType.offer:
+        final offer = message.offerData;
+        if (offer == null) return const SizedBox.shrink();
+
+        final isPending = offer.status == OfferStatus.pending;
+        final canRespond = isPending && isSeller && !isMe;
+        final canModify = isPending && !isSeller && isMe;
+
+        return OfferBubble(
+          message: message,
+          isMe: isMe,
+          isSeller: isSeller,
+          onAccept: canRespond
+              ? () => _handleAction(_controller.acceptOffer(message.id))
+              : null,
+          onReject: canRespond
+              ? () => _handleAction(_controller.rejectOffer(message.id))
+              : null,
+          onEdit: canModify
+              ? () => _showOfferSheet(
+                    initialAmount: offer.offeredPrice,
+                    messageId: message.id,
+                  )
+              : null,
+          onCancel: canModify
+              ? () => _handleAction(_controller.cancelOffer(message.id))
+              : null,
+        );
+
+      case MessageType.system:
+        return _SystemMessage(text: message.message ?? 'Pesan sistem');
+
+      case MessageType.image:
+        return ChatBubble(
+          message: message.message ?? '',
+          isMe: isMe,
+          timestamp: message.timestamp,
+          imageUrls: message.imageUrls,
+        );
+
+      case MessageType.text:
+        final text = message.message ?? '';
+        if (text.trim().isEmpty) return const SizedBox.shrink();
+        return ChatBubble(
+          message: text,
+          isMe: isMe,
+          timestamp: message.timestamp,
+        );
+    }
+  }
+
   Widget _buildInputArea() {
+    final canSend =
+        _messageController.text.trim().isNotEmpty && !_controller.isSending;
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -421,23 +406,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 children: [
                   // Attach button
                   IconButton(
-                    onPressed: _showAttachOptions,
+                    onPressed: _toggleAttachMenu,
                     icon: Icon(
-                      _showAttachMenu
-                          ? Icons.close
-                          : Icons.attach_file_rounded,
+                      _showAttachMenu ? Icons.close : Icons.attach_file_rounded,
                       color: AppColors.textPrimary,
                     ),
                   ),
 
-                  // Text input (enabled untuk ketik, tapi tidak bisa kirim)
+                  // Text input
                   Expanded(
                     child: TextField(
                       controller: _messageController,
-                      enabled: true, // ENABLED untuk ketik
                       maxLines: null,
                       textCapitalization: TextCapitalization.sentences,
                       style: AppTextStyles.body(),
+                      onSubmitted: (_) {
+                        if (canSend) _sendText();
+                      },
                       decoration: InputDecoration(
                         isDense: true,
                         filled: true,
@@ -466,21 +451,32 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     ),
                   ),
 
-                  // Send button (disabled - tidak bisa kirim)
+                  // Send button
                   IconButton(
-                    onPressed: null, // DISABLED - tidak bisa kirim
+                    onPressed: canSend ? _sendText : null,
                     icon: Container(
                       width: 40,
                       height: 40,
-                      decoration: const BoxDecoration(
-                        color: AppColors.neutral300,
+                      decoration: BoxDecoration(
+                        color:
+                            canSend ? AppColors.lime500 : AppColors.neutral300,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
-                        Icons.send_rounded,
-                        size: 20,
-                        color: AppColors.neutral500,
-                      ),
+                      child: _controller.isSending
+                          ? const Padding(
+                              padding: EdgeInsets.all(11),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.neutral600,
+                              ),
+                            )
+                          : Icon(
+                              Icons.send_rounded,
+                              size: 20,
+                              color: canSend
+                                  ? AppColors.charcoal
+                                  : AppColors.neutral500,
+                            ),
                     ),
                   ),
                 ],
@@ -489,15 +485,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           ),
         ),
 
-        // Attach menu popup - positioned above attach button (vertical)
+        // Attach menu popup - positioned above attach button
         if (_showAttachMenu)
           Positioned(
             left: 16,
-            bottom: 70, // Di atas input bar
+            bottom: 70,
             child: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: AppColors.surfaceElevated, // Background putih untuk semua item
+                color: AppColors.surfaceElevated,
                 borderRadius: BorderRadius.circular(8),
                 boxShadow: [
                   BoxShadow(
@@ -517,7 +513,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Kirim gambar
                   _AttachOption(
                     icon: Icons.image_outlined,
                     label: 'Gambar',
@@ -525,7 +520,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     onTap: _onAttachImage,
                   ),
                   const SizedBox(height: 4),
-                  // Tawar harga
                   _AttachOption(
                     icon: Icons.attach_money,
                     label: 'Tawar',
@@ -541,7 +535,138 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 }
 
-/// Opsi attach (gambar atau tawar) - design simpel seperti referensi.
+/// Avatar kecil di app bar dengan indikator online.
+class _HeaderAvatar extends StatelessWidget {
+  const _HeaderAvatar({required this.url, required this.online});
+
+  final String? url;
+  final bool online;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: AppColors.neutral300,
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.borderDefault),
+      ),
+      child: const Icon(
+        Icons.person,
+        size: 20,
+        color: AppColors.textSecondary,
+      ),
+    );
+
+    final avatar = (url != null && url!.isNotEmpty)
+        ? ClipOval(
+            child: Image.network(
+              url!,
+              width: 36,
+              height: 36,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => fallback,
+            ),
+          )
+        : fallback;
+
+    return SizedBox(
+      width: 36,
+      height: 36,
+      child: Stack(
+        children: [
+          avatar,
+          if (online)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: AppColors.successBase,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: AppColors.surfaceElevated,
+                    width: 2,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Pesan sistem (teks tengah, italic).
+class _SystemMessage extends StatelessWidget {
+  const _SystemMessage({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Center(
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: AppTextStyles.caption().copyWith(
+            color: AppColors.textSecondary,
+            fontStyle: FontStyle.italic,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tampilan error room + tombol coba lagi.
+class _RoomErrorState extends StatelessWidget {
+  const _RoomErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 48,
+              color: AppColors.neutral400,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body().copyWith(color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => onRetry(),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.lime,
+                foregroundColor: AppColors.charcoal,
+              ),
+              child: const Text('Coba Lagi'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Opsi attach (gambar atau tawar).
 class _AttachOption extends StatelessWidget {
   const _AttachOption({
     required this.icon,
@@ -565,7 +690,6 @@ class _AttachOption extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Icon dalam circle solid - ukuran sangat kecil
             Container(
               width: 28,
               height: 28,
@@ -580,7 +704,6 @@ class _AttachOption extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            // Label di samping
             Text(
               label,
               style: AppTextStyles.body().copyWith(

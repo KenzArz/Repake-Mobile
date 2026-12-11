@@ -6,7 +6,9 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../controllers/AuthController.dart';
 import '../../controllers/ProfileController.dart';
+import '../../models/CodAreaModel.dart';
 import '../../models/UserModel.dart';
+import '../../repositories/cod_area_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 
@@ -35,6 +37,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final ProfileController _controller;
   late final bool _isLocalController;
 
+  /// Kota dari area COD yang dipilih pada bottom sheet.
+  String? _selectedKota;
+
   @override
   void initState() {
     super.initState();
@@ -53,6 +58,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _controller.syncControllersWithUser();
       }
     }
+    _selectedKota = _controller.currentUser.location;
   }
 
   @override
@@ -68,13 +74,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   // ---------------------------------------------------------------------------
 
   Future<void> _handleSave() async {
+    if (_controller.isLoading) return;
+
     final result = await _controller.saveProfile();
 
     if (!mounted) return;
 
-    if (result == null ||
-        result.contains('tidak') ||
-        result.contains('gagal')) {
+    if (result != ProfileController.profileSavedMessage) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(result ?? 'Terjadi kesalahan saat menyimpan data'),
@@ -88,7 +94,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(result),
+        content: Text(result!),
         backgroundColor: AppColors.charcoal,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -98,6 +104,131 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     // Kembali ke halaman sebelumnya dan kirim data user terbaru
     Navigator.pop(context, _controller.currentUser);
+  }
+
+  /// Buka bottom sheet daftar area COD, lalu isi field lokasi.
+  Future<void> _pickLocation() async {
+    var areas = CodAreaRepository.fallback;
+    try {
+      final fetched = await CodAreaRepository().fetchAll();
+      if (fetched.isNotEmpty) areas = fetched;
+    } catch (_) {
+      areas = CodAreaRepository.fallback;
+    }
+
+    if (!mounted) return;
+
+    final selected = await showModalBottomSheet<CodAreaModel>(
+      context: context,
+      backgroundColor: AppColors.surfaceElevated,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.6,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 12),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.neutral300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Pilih Area COD',
+                          style: AppTextStyles.h4().copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                            color: AppColors.charcoal,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        color: AppColors.neutral700,
+                        tooltip: 'Tutup',
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: areas.length,
+                    itemBuilder: (context, index) {
+                      final area = areas[index];
+                      final isSelected = _selectedKota != null &&
+                          _selectedKota == (area.city.isEmpty
+                              ? area.name
+                              : area.city);
+
+                      return ListTile(
+                        leading: Icon(
+                          Icons.location_on_outlined,
+                          color: isSelected
+                              ? AppColors.lime700
+                              : AppColors.neutral600,
+                        ),
+                        title: Text(
+                          area.name,
+                          style: AppTextStyles.label().copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.charcoal,
+                          ),
+                        ),
+                        subtitle: area.city.isEmpty
+                            ? null
+                            : Text(
+                                area.city,
+                                style: AppTextStyles.caption().copyWith(
+                                  color: AppColors.neutral600,
+                                ),
+                              ),
+                        trailing: isSelected
+                            ? const Icon(
+                                Icons.check_rounded,
+                                color: AppColors.lime700,
+                              )
+                            : null,
+                        onTap: () => Navigator.pop(ctx, area),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selected == null || !mounted) return;
+
+    final kota = selected.city.trim().isEmpty
+        ? selected.name.trim()
+        : selected.city.trim();
+
+    setState(() {
+      _selectedKota = kota;
+      _controller.locationController.text = kota;
+    });
   }
 
   void _showImagePickerModal() {
@@ -246,16 +377,32 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: TextButton(
-              onPressed: _controller.isLoading ? null : _handleSave,
-              child: Text(
-                'Simpan',
-                style: AppTextStyles.label().copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.charcoal,
-                  fontSize: 14.5,
-                ),
-              ),
+            child: ListenableBuilder(
+              listenable: _controller,
+              builder: (context, _) {
+                return TextButton(
+                  onPressed: _controller.isLoading ? null : _handleSave,
+                  child: _controller.isLoading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              AppColors.charcoal,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          'Simpan',
+                          style: AppTextStyles.label().copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.charcoal,
+                            fontSize: 14.5,
+                          ),
+                        ),
+                );
+              },
             ),
           ),
         ],
@@ -451,6 +598,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             hint: 'Contoh: Bekasi, Jawa Barat',
             controller: _controller.locationController,
             prefixIcon: Icons.location_on_outlined,
+            suffixIcon: IconButton(
+              onPressed: _controller.isLoading ? null : _pickLocation,
+              icon: const Icon(Icons.map_outlined, size: 20),
+              color: AppColors.neutral600,
+              tooltip: 'Pilih area COD',
+            ),
           ),
           const SizedBox(height: 16),
           _buildTextField(
@@ -527,6 +680,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     required IconData prefixIcon,
     TextInputType keyboardType = TextInputType.text,
     int maxLines = 1,
+    Widget? suffixIcon,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -560,6 +714,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               size: 20,
               color: AppColors.neutral600,
             ),
+            suffixIcon: suffixIcon,
             filled: true,
             fillColor: AppColors.surfacePage,
             contentPadding: const EdgeInsets.symmetric(
@@ -629,7 +784,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           children: [
             const Icon(Icons.logout_rounded,
                 color: AppColors.errorBase, size: 24),
-            SizedBox(width: 8),
+            const SizedBox(width: 8),
             Text(
               'Konfirmasi Keluar',
               style: AppTextStyles.h5().copyWith(

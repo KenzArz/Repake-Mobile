@@ -4,12 +4,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../controllers/AddProductController.dart';
+import '../../controllers/AuthController.dart';
+import '../../core/api_exception.dart';
+import '../../models/CategoryModel.dart';
+import '../../models/CodAreaModel.dart';
+import '../../models/ProductModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../auth/login_popup.dart';
 
 /// Halaman "Jual Produk" (versi mobile).
 ///
-/// Dipakai sebagai salah satu tab di UserNavbar, jadi tidak ada tombol back.
+/// Dipakai sebagai salah satu tab di UserNavbar, jadi tidak ada tombol back
+/// saat menambah produk.
+///
+/// Bila [initialProduct] diisi, halaman ini berubah menjadi mode EDIT:
+/// form terisi data produk, gambar lama ditampilkan read-only, dan tombol
+/// submit menyimpan perubahan (`PUT /api/v1/products/{id}`).
 ///
 /// Urutan isi halaman (sama seperti wireframe):
 ///   1. Kotak "Pilih Sampai 3 Gambar Produk"
@@ -18,7 +30,10 @@ import '../../theme/app_text_styles.dart';
 ///   3. Kartu form: nama, kategori, kondisi, harga, deskripsi, lokasi,
 ///      patokan lokasi, lalu tombol "Pasang Barang"
 class AddProductScreen extends StatefulWidget {
-  const AddProductScreen({super.key});
+  const AddProductScreen({super.key, this.initialProduct});
+
+  /// Produk yang akan diubah. `null` = mode tambah produk.
+  final ProductModel? initialProduct;
 
   @override
   State<AddProductScreen> createState() => _AddProductScreenState();
@@ -32,23 +47,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
   /// Maksimal gambar yang boleh dipilih.
   static const _maxImages = 3;
 
-  /// TODO: ganti dengan nama kondisi yang asli (contoh: "Baru",
-  /// "Seperti baru", "Bekas layak pakai", "Perlu perbaikan").
+  /// Kondisi yang diterima backend (harus persis sama).
   static const _conditions = [
-    'Kondisi 1',
-    'Kondisi 2',
-    'Kondisi 3',
-    'Kondisi 4'
-  ];
-
-  /// TODO: ganti dengan kategori dari database (category_controller).
-  static const _categories = [
-    'Elektronik',
-    'Pakaian',
-    'Perabot',
-    'Olahraga',
-    'Buku',
-    'Lainnya',
+    'Seperti baru',
+    'Dirawat dengan baik',
+    'Bekas pakai',
   ];
 
   // Kunci untuk mengecek semua kolom form sekaligus (validate()).
@@ -64,18 +67,104 @@ class _AddProductScreenState extends State<AddProductScreen> {
   final _locationController = TextEditingController();
   final _landmarkController = TextEditingController();
 
+  // Pengelola data kategori & area COD dari API.
+  late final AddProductController _controller;
+
   // Gambar yang dipilih. Urutan list = urutan tampil. Index 0 = cover.
   final List<XFile> _images = [];
 
   // Kategori terpilih (null = belum memilih).
-  String? _category;
+  CategoryModel? _selectedCategory;
 
-  // Index kondisi terpilih. Default 0 (Kondisi 1) seperti di wireframe.
+  // Area COD terpilih. Bila user mengetik manual, area ini dikosongkan lagi.
+  CodAreaModel? _selectedArea;
+
+  // Index kondisi terpilih. Default 0 ("Seperti baru").
   int _conditionIndex = 0;
+
+  // Sedang mengirim produk ke server.
+  bool _isSubmitting = false;
+
+  /// Mode edit: form diisi dari [AddProductScreen.initialProduct].
+  bool get _isEditing => widget.initialProduct != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AddProductController();
+    _controller.addListener(_onControllerChanged);
+    _locationController.addListener(_onLocationChanged);
+
+    // Mode edit: isi form dengan data produk yang mau diubah.
+    final product = widget.initialProduct;
+    if (product != null) {
+      _nameController.text = product.title;
+      // Kolom harga hanya menerima digit, jadi kirim angka mentah.
+      _priceController.text =
+          product.price > 0 ? product.price.toString() : '';
+      _descController.text = product.description ?? '';
+      _locationController.text = product.location;
+      _landmarkController.text = product.patokanLokasi ?? '';
+
+      // Samakan kondisi dengan daftar yang diterima backend
+      // (trim + case-insensitive).
+      final targetCondition = product.condition.trim().toLowerCase();
+      final conditionIndex = _conditions.indexWhere(
+        (condition) => condition.trim().toLowerCase() == targetCondition,
+      );
+      if (conditionIndex >= 0) _conditionIndex = conditionIndex;
+    }
+
+    // Muat setelah frame pertama agar notifyListeners() tidak memicu
+    // setState saat initState.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _controller.load();
+    });
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+    _syncInitialCategory();
+    setState(() {});
+  }
+
+  /// Mode edit: setelah kategori dari API selesai dimuat, pilih kategori yang
+  /// namanya sama dengan kategori produk lama. Hanya sekali (tidak berulang).
+  void _syncInitialCategory() {
+    if (!_isEditing) return;
+    if (_selectedCategory != null) return;
+    if (_controller.categoryStatus != CategoryLoadStatus.ready) return;
+
+    final target =
+        (widget.initialProduct?.categoryName ?? '').trim().toLowerCase();
+    if (target.isEmpty) return;
+
+    for (final category in _controller.categories) {
+      if (category.name.trim().toLowerCase() == target) {
+        _selectedCategory = category;
+        return;
+      }
+    }
+  }
+
+  /// Ketikan manual pada "Lokasi Barang" membatalkan area COD terpilih,
+  /// supaya koordinat lama tidak ikut terkirim.
+  void _onLocationChanged() {
+    final area = _selectedArea;
+    if (area == null) return;
+
+    final current = _locationController.text.trim();
+    if (current == area.city.trim() || current == area.name.trim()) return;
+
+    setState(() => _selectedArea = null);
+  }
 
   @override
   void dispose() {
     // Controller wajib dibuang supaya tidak bocor memori.
+    _controller.removeListener(_onControllerChanged);
+    _controller.dispose();
+    _locationController.removeListener(_onLocationChanged);
     _nameController.dispose();
     _priceController.dispose();
     _descController.dispose();
@@ -95,10 +184,17 @@ class _AddProductScreenState extends State<AddProductScreen> {
   }
 
   /// Buka galeri lalu tambahkan gambar (sampai total 3).
+  ///
+  /// Mode edit: `_images` hanya berisi gambar BARU, jadi batasnya 3 gambar
+  /// baru (gambar lama tetap tersimpan di server).
   Future<void> _pickImages() async {
     final remaining = _maxImages - _images.length;
     if (remaining <= 0) {
-      _showSnack('Maksimal $_maxImages gambar. Hapus salah satu dulu.');
+      _showSnack(
+        _isEditing
+            ? 'Maksimal $_maxImages gambar baru. Hapus salah satu dulu.'
+            : 'Maksimal $_maxImages gambar. Hapus salah satu dulu.',
+      );
       return;
     }
 
@@ -134,33 +230,242 @@ class _AddProductScreenState extends State<AddProductScreen> {
   }
 
   /// Dipanggil saat tombol "Pasang Barang" ditekan.
-  void _submit() {
+  Future<void> _submit() async {
     FocusScope.of(context).unfocus(); // tutup keyboard
+
+    // Tamu harus masuk dulu; jangan kirim apa pun.
+    if (AuthController.instance.isGuest) {
+      await showLoginPopup(context);
+      return;
+    }
+
+    if (_isSubmitting) return;
 
     // validate() menjalankan semua `validator` di form dan menampilkan
     // pesan merah di kolom yang salah. Hasilnya true kalau semua valid.
     final formValid = _formKey.currentState!.validate();
 
-    if (_images.isEmpty) {
+    // Mode tambah wajib punya gambar. Mode edit boleh tanpa gambar baru
+    // karena gambar lama tetap tersimpan di server.
+    if (!_isEditing && _images.isEmpty) {
       _showSnack('Pilih minimal 1 gambar produk.');
       return;
     }
     if (!formValid) return;
 
-    // TODO: kirim ke ProductController, contoh:
-    //   await context.read<ProductController>().addProduct(
-    //     imagePaths: _images.map((e) => e.path).toList(),
-    //     name: _nameController.text.trim(),
-    //     category: _category!,
-    //     condition: _conditions[_conditionIndex],
-    //     price: int.parse(_priceController.text),
-    //     description: _descController.text.trim(),
-    //     location: _locationController.text.trim(),
-    //     landmark: _landmarkController.text.trim(),
-    //   );
+    final description = _descController.text.trim();
+    if (description.length < 10) {
+      _showSnack('Deskripsi minimal 10 karakter.');
+      return;
+    }
 
-    _showSnack('Barang berhasil dipasang (dummy).');
-    _resetForm();
+    final category = _selectedCategory;
+    final categoryId = int.tryParse((category?.id ?? '').trim());
+    if (category == null || categoryId == null || categoryId <= 0) {
+      _showSnack('Pilih kategori produk.');
+      return;
+    }
+
+    final price = int.tryParse(_priceController.text.trim());
+    final city = _locationController.text.trim();
+    if (price == null || price <= 0) {
+      _showSnack('Harga wajib diisi.');
+      return;
+    }
+    if (city.isEmpty) {
+      _showSnack('Lokasi barang wajib diisi.');
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      final area = _selectedArea;
+      final newImagePaths = _images.map((e) => e.path).toList();
+
+      if (_isEditing) {
+        await _controller.updateProduct(
+          productId: widget.initialProduct!.id,
+          judul: _nameController.text.trim(),
+          categoryId: categoryId,
+          kondisi: _conditions[_conditionIndex],
+          harga: price,
+          deskripsi: description,
+          kota: city,
+          patokanLokasi: _landmarkController.text.trim(),
+          codPlaceName: area?.label,
+          province: area?.province,
+          codLat: area?.lat,
+          codLng: area?.lng,
+          newImagePaths: newImagePaths,
+        );
+
+        if (!mounted) return;
+        _showSnack('Perubahan produk berhasil disimpan.');
+        Navigator.pop(context, true);
+        return;
+      }
+
+      await _controller.createProduct(
+        judul: _nameController.text.trim(),
+        categoryId: categoryId,
+        kondisi: _conditions[_conditionIndex],
+        harga: price,
+        deskripsi: description,
+        kota: city,
+        patokanLokasi: _landmarkController.text.trim(),
+        codPlaceName: area?.label,
+        province: area?.province,
+        codLat: area?.lat,
+        codLng: area?.lng,
+        imagePaths: newImagePaths,
+      );
+
+      if (!mounted) return;
+      _showSnack('Produk berhasil dipasang.');
+      _resetForm();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      final imagesError = _firstError(e.errors['images']);
+      _showSnack(imagesError ?? e.displayMessage);
+    } catch (_) {
+      if (!mounted) return;
+      _showSnack(
+        _isEditing
+            ? 'Gagal menyimpan perubahan. Coba lagi.'
+            : 'Gagal memasang produk. Coba lagi.',
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  /// Ambil pesan pertama dari error validasi Laravel (String / List).
+  String? _firstError(dynamic value) {
+    if (value is String && value.isNotEmpty) return value;
+    if (value is List && value.isNotEmpty) {
+      final first = value.first;
+      if (first != null && first.toString().isNotEmpty) {
+        return first.toString();
+      }
+    }
+    return null;
+  }
+
+  void _retryCategories() {
+    setState(() => _selectedCategory = null);
+    _controller.loadCategories(forceRefresh: true);
+  }
+
+  /// Bottom sheet daftar area COD. Memilih area mengisi "Lokasi Barang"
+  /// sekaligus menyimpan kota/provinsi/koordinat untuk payload produk.
+  Future<void> _pickCodArea() async {
+    FocusScope.of(context).unfocus();
+
+    final selected = await showModalBottomSheet<CodAreaModel>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final areas = _controller.codAreas;
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Pilih Area COD',
+                          style: AppTextStyles.h4().copyWith(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.charcoal,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    if (_controller.isLoadingAreas)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: MediaQuery.of(ctx).size.height * 0.55,
+                        ),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: areas.length,
+                          separatorBuilder: (_, __) =>
+                              const Divider(height: 1),
+                          itemBuilder: (context, i) {
+                            final area = areas[i];
+                            final isSelected = _selectedArea?.id == area.id;
+                            final subtitle = area.city.isEmpty
+                                ? 'Area COD'
+                                : area.province == null ||
+                                        area.province!.isEmpty
+                                    ? area.city
+                                    : '${area.city}, ${area.province}';
+
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                isSelected
+                                    ? Icons.radio_button_checked
+                                    : Icons.location_on_outlined,
+                                color: isSelected
+                                    ? AppColors.lime700
+                                    : AppColors.textSecondary,
+                              ),
+                              title: Text(
+                                area.name,
+                                style: AppTextStyles.label().copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                subtitle,
+                                style: AppTextStyles.caption().copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              onTap: () => Navigator.pop(ctx, area),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+
+    if (selected == null || !mounted) return;
+
+    // Isi teks dulu, baru simpan area. Listener lokasi akan melihat teks yang
+    // sama dengan city/name sehingga area tidak langsung dikosongkan.
+    _locationController.text =
+        selected.city.isEmpty ? selected.name : selected.city;
+    setState(() => _selectedArea = selected);
   }
 
   /// Kosongkan form setelah berhasil. Layar ini tetap hidup di IndexedStack,
@@ -174,7 +479,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
     _landmarkController.clear();
     setState(() {
       _images.clear();
-      _category = null;
+      _selectedCategory = null;
+      _selectedArea = null;
       _conditionIndex = 0;
     });
   }
@@ -199,11 +505,49 @@ class _AddProductScreenState extends State<AddProductScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Jual Produk', style: AppTextStyles.h3()),
+                // Header: mode tambah tetap tanpa tombol back (tab navbar).
+                if (_isEditing)
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Kembali',
+                        onPressed: () => Navigator.maybePop(context),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        icon: const Icon(
+                          Icons.arrow_back,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text('Edit Produk', style: AppTextStyles.h3()),
+                      ),
+                    ],
+                  )
+                else
+                  Text('Jual Produk', style: AppTextStyles.h3()),
                 const SizedBox(height: 16),
 
+                // 0. Gambar lama (read-only, hanya saat edit).
+                if (_isEditing) ...[
+                  _buildCurrentImages(),
+                  const SizedBox(height: 16),
+                ],
+
                 // 1. Kotak pilih gambar
-                _ImagePickerBox(onTap: _pickImages),
+                _ImagePickerBox(
+                  onTap: _pickImages,
+                  title: _isEditing
+                      ? 'Tambah Gambar Baru'
+                      : 'Pilih Sampai 3 Gambar Produk',
+                  caption: _isEditing
+                      ? 'Maksimal 3 gambar baru. Gambar pertama menjadi cover.'
+                      : 'Gambar pertama akan digunakan sebagai cover produk.',
+                ),
 
                 // 2. Daftar gambar terpilih (hanya muncul kalau sudah ada)
                 if (_images.isNotEmpty) ...[
@@ -222,6 +566,63 @@ class _AddProductScreenState extends State<AddProductScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// Bagian "Gambar saat ini" pada mode edit: thumbnail dari server,
+  /// read-only (tidak bisa dihapus / diurutkan di sini).
+  Widget _buildCurrentImages() {
+    final images = widget.initialProduct?.galleryImages ?? const <String>[];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Gambar saat ini',
+          style: AppTextStyles.h5().copyWith(fontSize: 16),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Gambar lama tidak dapat dihapus dari sini.',
+          style: AppTextStyles.caption()
+              .copyWith(color: AppColors.textSecondary),
+        ),
+        const SizedBox(height: 8),
+        if (images.isEmpty)
+          Text(
+            'Produk ini belum memiliki gambar.',
+            style: AppTextStyles.body().copyWith(color: AppColors.textMuted),
+          )
+        else
+          SizedBox(
+            height: 96,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: images.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 96,
+                    height: 96,
+                    child: Image.network(
+                      images[i],
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        color: AppColors.neutral200,
+                        child: const Icon(
+                          Icons.broken_image_outlined,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
     );
   }
 
@@ -319,20 +720,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
             // --- Kategori Produk ---
             const _FieldLabel('Kategori Produk'),
-            DropdownButtonFormField<String>(
-              initialValue: _category,
-              isExpanded: true,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              borderRadius: BorderRadius.circular(8),
-              style: AppTextStyles.body(),
-              decoration: _decoration(hint: 'Pilih kategori...'),
-              items: [
-                for (final c in _categories)
-                  DropdownMenuItem(value: c, child: Text(c)),
-              ],
-              onChanged: (v) => setState(() => _category = v),
-              validator: (v) => v == null ? 'Pilih salah satu kategori' : null,
-            ),
+            _buildCategoryField(),
             gap,
 
             // --- Kondisi Produk (pilih salah satu) ---
@@ -376,7 +764,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
             ),
             gap,
 
-            // --- Deskripsi (boleh kosong) ---
+            // --- Deskripsi (minimal 10 karakter) ---
             const _FieldLabel('Deskripsi'),
             TextFormField(
               controller: _descController,
@@ -389,6 +777,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 hint: 'Jelaskan kondisi, ukuran, kelengkapan, kekurangan, '
                     'atau hal lain yang perlu diketahui pembeli...',
               ),
+              validator: (v) {
+                final text = v?.trim() ?? '';
+                if (text.length < 10) {
+                  return 'Deskripsi minimal 10 karakter';
+                }
+                return null;
+              },
             ),
             gap,
 
@@ -398,16 +793,43 @@ class _AddProductScreenState extends State<AddProductScreen> {
               controller: _locationController,
               textInputAction: TextInputAction.next,
               style: AppTextStyles.body(),
-              // TODO: sambungkan ke pencarian lokasi / peta (autocomplete).
               decoration: _decoration(
                 hint: 'Cari lokasi atau area...',
                 prefix: const Icon(Icons.search,
                     size: 20, color: AppColors.textSecondary),
+                suffix: IconButton(
+                  tooltip: 'Pilih area COD',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 36,
+                  ),
+                  icon: const Icon(Icons.location_on_outlined,
+                      size: 20, color: AppColors.textSecondary),
+                  onPressed: _pickCodArea,
+                ),
               ),
               validator: (v) => (v == null || v.trim().isEmpty)
                   ? 'Lokasi barang wajib diisi'
                   : null,
             ),
+            if (_selectedArea != null) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Icon(Icons.check_circle_rounded,
+                      size: 16, color: AppColors.successBase),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      'Area COD: ${_selectedArea!.label}',
+                      style: AppTextStyles.caption()
+                          .copyWith(color: AppColors.textSecondary),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             gap,
 
             // --- Patokan Lokasi (boleh kosong) ---
@@ -430,7 +852,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               width: double.infinity,
               height: 48,
               child: FilledButton(
-                onPressed: _submit,
+                onPressed: _isSubmitting ? null : _submit,
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.lime,
                   foregroundColor: AppColors.charcoal,
@@ -439,7 +861,18 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ),
                   textStyle: AppTextStyles.h5().copyWith(fontSize: 16),
                 ),
-                child: const Text('Pasang Barang'),
+                child: _isSubmitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            AppColors.charcoal,
+                          ),
+                        ),
+                      )
+                    : Text(_isEditing ? 'Simpan Perubahan' : 'Pasang Barang'),
               ),
             ),
           ],
@@ -448,9 +881,111 @@ class _AddProductScreenState extends State<AddProductScreen> {
     );
   }
 
+  /// Kolom kategori: loading, error + "Coba lagi", atau dropdown dari API.
+  Widget _buildCategoryField() {
+    if (_controller.categoryStatus == CategoryLoadStatus.loading) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.borderDefault),
+        ),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'Memuat kategori...',
+              style: AppTextStyles.body().copyWith(color: AppColors.textMuted),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_controller.categoryStatus == CategoryLoadStatus.error) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppColors.errorTint,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: AppColors.errorBase.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.error_outline_rounded,
+                  size: 20,
+                  color: AppColors.errorBase,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _controller.categoryError ?? 'Gagal memuat kategori.',
+                    style: AppTextStyles.body()
+                        .copyWith(color: AppColors.errorBase),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: _retryCategories,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Coba lagi'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.charcoal,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return DropdownButtonFormField<CategoryModel>(
+      key: ValueKey(_selectedCategory?.id),
+      initialValue: _selectedCategory,
+      isExpanded: true,
+      icon: const Icon(Icons.keyboard_arrow_down_rounded),
+      borderRadius: BorderRadius.circular(8),
+      style: AppTextStyles.body(),
+      decoration: _decoration(hint: 'Pilih kategori...'),
+      items: [
+        for (final category in _controller.categories)
+          DropdownMenuItem<CategoryModel>(
+            value: category,
+            child: Text(
+              category.name,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (v) => setState(() => _selectedCategory = v),
+      validator: (v) => v == null ? 'Pilih salah satu kategori' : null,
+    );
+  }
+
   /// Tampilan kolom input yang dipakai semua TextField di halaman ini,
-  /// supaya konsisten. [prefix] = ikon/teks kecil di sisi kiri (opsional).
-  InputDecoration _decoration({required String hint, Widget? prefix}) {
+  /// supaya konsisten. [prefix]/[suffix] = widget kecil di sisi kolom.
+  InputDecoration _decoration({
+    required String hint,
+    Widget? prefix,
+    Widget? suffix,
+  }) {
     OutlineInputBorder border(Color color) => OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: color),
@@ -471,6 +1006,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
               child: prefix,
             ),
       prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+      suffixIcon: suffix == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(left: 8, right: 8),
+              child: suffix,
+            ),
+      suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
       enabledBorder: border(AppColors.borderDefault),
       focusedBorder: border(AppColors.charcoal),
       errorBorder: border(AppColors.errorBase),
@@ -502,11 +1044,18 @@ class _FieldLabel extends StatelessWidget {
   }
 }
 
-/// Kotak hijau muda besar "Pilih Sampai 3 Gambar Produk". Ditekan = buka galeri.
+/// Kotak hijau muda besar berisi ajakan memilih gambar. Ditekan = buka galeri.
+/// [title]/[caption] berbeda antara mode tambah dan mode edit.
 class _ImagePickerBox extends StatelessWidget {
-  const _ImagePickerBox({required this.onTap});
+  const _ImagePickerBox({
+    required this.onTap,
+    required this.title,
+    required this.caption,
+  });
 
   final VoidCallback onTap;
+  final String title;
+  final String caption;
 
   @override
   Widget build(BuildContext context) {
@@ -542,13 +1091,13 @@ class _ImagePickerBox extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Pilih Sampai 3 Gambar Produk',
+                  title,
                   textAlign: TextAlign.center,
                   style: AppTextStyles.h5(),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Gambar pertama akan digunakan sebagai cover produk.',
+                  caption,
                   textAlign: TextAlign.center,
                   style: AppTextStyles.caption()
                       .copyWith(color: AppColors.textSecondary),

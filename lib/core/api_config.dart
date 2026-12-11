@@ -22,6 +22,9 @@ class ApiConfig {
   /// Timeout default per request.
   static const Duration timeout = Duration(seconds: 20);
 
+  /// Timeout untuk unggah multipart (gambar bisa besar).
+  static const Duration uploadTimeout = Duration(seconds: 90);
+
   /// Menyelesaiakan URL media yang dikirim relatif (banner, ikon kategori)
   /// menjadi URL absolut berdasarkan [baseUrl].
   ///
