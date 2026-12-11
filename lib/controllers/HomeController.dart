@@ -5,6 +5,8 @@ import '../models/BannerModel.dart';
 import '../models/CategoryModel.dart';
 import '../models/ProductModel.dart';
 import '../repositories/home_repository.dart';
+import 'AuthController.dart';
+import 'ProfileController.dart';
 
 enum HomeStatus { loading, ready, error }
 
@@ -64,6 +66,15 @@ class HomeController extends ChangeNotifier {
       _kota = kota;
       _lat = lat;
       _lng = lng;
+    }
+
+    // Seperti website: bila pengguna belum memilih lokasi, pakai kota profil
+    // sebagai fallback (`profileFallback: true` di HomeController Laravel).
+    if (_kota == null && _lat == null && _lng == null) {
+      final profileCity = ProfileController.instance.currentUser.location.trim();
+      if (!AuthController.instance.isGuest && profileCity.isNotEmpty) {
+        _kota = profileCity;
+      }
     }
 
     if (_loading) return;
