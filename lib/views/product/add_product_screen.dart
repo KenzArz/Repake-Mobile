@@ -14,6 +14,7 @@ import '../../models/ProductModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../auth/login_popup.dart';
+import '../widgets/app_toast.dart';
 import 'product_detail.dart';
 
 /// Halaman "Jual Produk" (versi mobile).
@@ -102,8 +103,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     if (product != null) {
       _nameController.text = product.title;
       // Kolom harga hanya menerima digit, jadi kirim angka mentah.
-      _priceController.text =
-          product.price > 0 ? product.price.toString() : '';
+      _priceController.text = product.price > 0 ? product.price.toString() : '';
       _descController.text = product.description ?? '';
       _locationController.text = product.location;
       _landmarkController.text = product.patokanLokasi ?? '';
@@ -179,10 +179,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
   // AKSI
   // ---------------------------------------------------------------------------
 
-  void _showSnack(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+  void _showSnack(String message, {AppToastType type = AppToastType.info}) {
+    showAppToast(context, message: message, type: type);
   }
 
   /// Buka galeri lalu tambahkan gambar (sampai total 3).
@@ -196,6 +194,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         _isEditing
             ? 'Maksimal $_maxImages gambar baru. Hapus salah satu dulu.'
             : 'Maksimal $_maxImages gambar. Hapus salah satu dulu.',
+        type: AppToastType.warning,
       );
       return;
     }
@@ -250,32 +249,32 @@ class _AddProductScreenState extends State<AddProductScreen> {
     // Mode tambah wajib punya gambar. Mode edit boleh tanpa gambar baru
     // karena gambar lama tetap tersimpan di server.
     if (!_isEditing && _images.isEmpty) {
-      _showSnack('Pilih minimal 1 gambar produk.');
+      _showSnack('Pilih minimal 1 gambar produk.', type: AppToastType.warning);
       return;
     }
     if (!formValid) return;
 
     final description = _descController.text.trim();
     if (description.length < 10) {
-      _showSnack('Deskripsi minimal 10 karakter.');
+      _showSnack('Deskripsi minimal 10 karakter.', type: AppToastType.warning);
       return;
     }
 
     final category = _selectedCategory;
     final categoryId = int.tryParse((category?.id ?? '').trim());
     if (category == null || categoryId == null || categoryId <= 0) {
-      _showSnack('Pilih kategori produk.');
+      _showSnack('Pilih kategori produk.', type: AppToastType.warning);
       return;
     }
 
     final price = int.tryParse(_priceController.text.trim());
     final city = _locationController.text.trim();
     if (price == null || price <= 0) {
-      _showSnack('Harga wajib diisi.');
+      _showSnack('Harga wajib diisi.', type: AppToastType.warning);
       return;
     }
     if (city.isEmpty) {
-      _showSnack('Lokasi barang wajib diisi.');
+      _showSnack('Lokasi barang wajib diisi.', type: AppToastType.warning);
       return;
     }
 
@@ -302,7 +301,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
         );
 
         if (!mounted) return;
-        _showSnack('Perubahan produk berhasil disimpan.');
+        _showSnack('Perubahan produk berhasil disimpan.',
+            type: AppToastType.success);
         Navigator.pop(context, true);
         return;
       }
@@ -323,7 +323,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       );
 
       if (!mounted) return;
-      _showSnack('Produk berhasil dipasang.');
+      _showSnack('Produk berhasil dipasang.', type: AppToastType.success);
       _resetForm();
       // Segarkan beranda di latar belakang agar produk baru langsung muncul.
       HomeController.instance.load(silent: true, force: true);
@@ -338,13 +338,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       final imagesError = _firstError(e.errors['images']);
-      _showSnack(imagesError ?? e.displayMessage);
+      _showSnack(imagesError ?? e.displayMessage, type: AppToastType.error);
     } catch (_) {
       if (!mounted) return;
       _showSnack(
         _isEditing
             ? 'Gagal menyimpan perubahan. Coba lagi.'
             : 'Gagal memasang produk. Coba lagi.',
+        type: AppToastType.error,
       );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -423,8 +424,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         child: ListView.separated(
                           shrinkWrap: true,
                           itemCount: areas.length,
-                          separatorBuilder: (_, __) =>
-                              const Divider(height: 1),
+                          separatorBuilder: (_, __) => const Divider(height: 1),
                           itemBuilder: (context, i) {
                             final area = areas[i];
                             final isSelected = _selectedArea?.id == area.id;
@@ -596,8 +596,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
         const SizedBox(height: 4),
         Text(
           'Gambar lama tidak dapat dihapus dari sini.',
-          style: AppTextStyles.caption()
-              .copyWith(color: AppColors.textSecondary),
+          style:
+              AppTextStyles.caption().copyWith(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 8),
         if (images.isEmpty)

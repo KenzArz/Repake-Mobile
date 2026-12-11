@@ -13,7 +13,6 @@ dependencies:
   firebase_auth: ^7.1.0
   firebase_core: ^5.2.0
   flutter_svg: ^2.4.0
-  google_fonts: ^6.2.1
   google_sign_in: ^7.2.0
   http: ^1.6.0
   image_picker: ^1.2.4
@@ -35,6 +34,33 @@ flutter:
   assets:
     - assets/animations/
     - assets/images/
+  # Font dibundel (bukan GoogleFonts runtime) agar tipografi tetap sama
+  # meski perangkat offline maupun pada build release.
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-400.ttf
+          weight: 400
+        - asset: assets/fonts/Manrope-500.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-600.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope-700.ttf
+          weight: 700
+        - asset: assets/fonts/Manrope-800.ttf
+          weight: 800
+    - family: BricolageGrotesque
+      fonts:
+        - asset: assets/fonts/BricolageGrotesque-400.ttf
+          weight: 400
+        - asset: assets/fonts/BricolageGrotesque-500.ttf
+          weight: 500
+        - asset: assets/fonts/BricolageGrotesque-600.ttf
+          weight: 600
+        - asset: assets/fonts/BricolageGrotesque-700.ttf
+          weight: 700
+        - asset: assets/fonts/BricolageGrotesque-800.ttf
+          weight: 800
   # fonts:
   #   - family: Schyler
   #     fonts:

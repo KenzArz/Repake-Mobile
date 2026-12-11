@@ -7,6 +7,7 @@ import '../../../models/ProductModel.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_text_styles.dart';
 import '../../profile/seller_profile.dart';
+import '../../widgets/app_toast.dart';
 
 /// Bagian detail info produk: Seller Info, Judul, Harga, Tag status, Deskripsi,
 /// tombol Chat Penjual, dan form Tawar Harga.
@@ -52,13 +53,13 @@ class ProductInfoSection extends StatelessWidget {
 
         const SizedBox(height: 14),
 
-        // Judul Produk
+        // Judul Produk (web: text-2xl font-black, Bricolage)
         Text(
           product.title,
-          style: AppTextStyles.h4().copyWith(
+          style: AppTextStyles.h3().copyWith(
             fontWeight: FontWeight.w800,
             color: AppColors.charcoal,
-            height: 1.25,
+            height: 1.2,
           ),
         ),
 
@@ -95,11 +96,11 @@ class ProductInfoSection extends StatelessWidget {
 
         const SizedBox(height: 20),
 
-        // Judul Deskripsi
+        // Judul Deskripsi (web: text-sm font-bold)
         Text(
           'Deskripsi',
-          style: AppTextStyles.h5().copyWith(
-            fontWeight: FontWeight.w800,
+          style: AppTextStyles.label().copyWith(
+            fontWeight: FontWeight.w700,
             color: AppColors.charcoal,
           ),
         ),
@@ -250,7 +251,8 @@ class ProductInfoSection extends StatelessWidget {
                       ),
                       filled: true,
                       fillColor: AppColors.surfaceElevated,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 14),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide:
@@ -391,11 +393,10 @@ class ProductInfoSection extends StatelessWidget {
       final text = [area, if (patokan.isNotEmpty) patokan].join(' · ');
       await Clipboard.setData(ClipboardData(text: text));
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Lokasi COD disalin.'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      showAppToast(
+        context,
+        message: 'Lokasi COD disalin.',
+        type: AppToastType.success,
       );
     }
 
@@ -410,11 +411,10 @@ class ProductInfoSection extends StatelessWidget {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       } catch (_) {
         if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Tidak dapat membuka Google Maps.'),
-            behavior: SnackBarBehavior.floating,
-          ),
+        showAppToast(
+          context,
+          message: 'Tidak dapat membuka Google Maps.',
+          type: AppToastType.error,
         );
       }
     }

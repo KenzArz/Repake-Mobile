@@ -6,6 +6,7 @@ import '../../models/MessageModel.dart';
 import '../../models/OfferModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../widgets/app_toast.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/offer_action_sheet.dart';
 import 'widgets/offer_bubble.dart';
@@ -91,7 +92,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (ok) {
       _messageController.clear();
     } else {
-      _showSnack(_controller.roomError ?? 'Gagal mengirim pesan.');
+      _showSnack(
+        _controller.roomError ?? 'Gagal mengirim pesan.',
+        type: AppToastType.error,
+      );
     }
   }
 
@@ -99,7 +103,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final ok = await action;
     if (!mounted) return;
     if (!ok) {
-      _showSnack(_controller.roomError ?? 'Gagal memproses permintaan.');
+      _showSnack(
+        _controller.roomError ?? 'Gagal memproses permintaan.',
+        type: AppToastType.error,
+      );
     }
   }
 
@@ -150,10 +157,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
-  void _showSnack(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+  void _showSnack(String message, {AppToastType type = AppToastType.info}) {
+    showAppToast(context, message: message, type: type);
   }
 
   void _toggleAttachMenu() {

@@ -14,6 +14,7 @@ import '../../theme/app_text_styles.dart';
 import '../../utils/navigation_helper.dart';
 import '../auth/login_popup.dart';
 import '../chat/chat_room_screen.dart';
+import '../widgets/app_toast.dart';
 import 'add_product_screen.dart';
 import 'widgets/product_detail_app_bar.dart';
 import 'widgets/product_gallery.dart';
@@ -93,31 +94,17 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
     if (!ok) {
       final message = _controller.favoriteError ?? 'Gagal menyimpan favorit.';
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(message),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+      showAppToast(context, message: message, type: AppToastType.error);
       return;
     }
 
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _controller.isFavorite
-              ? '⭐ Produk ditambahkan ke Favorit!'
-              : 'Produk dihapus dari Favorit',
-          style: AppTextStyles.body().copyWith(fontWeight: FontWeight.w600),
-        ),
-        backgroundColor: AppColors.charcoal,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        duration: const Duration(seconds: 2),
-      ),
+    showAppToast(
+      context,
+      message: _controller.isFavorite
+          ? '⭐ Produk ditambahkan ke Favorit!'
+          : 'Produk dihapus dari Favorit',
+      type: AppToastType.success,
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -126,7 +113,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     final user = ProfileController.instance.currentUser;
     final product = _controller.product;
     if (product.id.isEmpty) {
-      _showSnack('Produk belum siap. Coba lagi.');
+      _showSnack('Produk belum siap. Coba lagi.', type: AppToastType.error);
       return;
     }
 
@@ -159,9 +146,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         ),
       );
     } on ApiException catch (e) {
-      if (mounted) _showSnack(e.displayMessage);
+      if (mounted) {
+        _showSnack(e.displayMessage, type: AppToastType.error);
+      }
     } catch (_) {
-      if (mounted) _showSnack('Gagal membuka chat. Coba lagi.');
+      if (mounted) {
+        _showSnack('Gagal membuka chat. Coba lagi.', type: AppToastType.error);
+      }
     }
   }
 
@@ -169,9 +160,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   void _openActiveOrderChat() {
     final order = _controller.activeOrder;
     final conversationId = order?.conversationId;
-    if (order == null ||
-        conversationId == null ||
-        conversationId.isEmpty) {
+    if (order == null || conversationId == null || conversationId.isEmpty) {
       _showSnack('Ruang chat untuk transaksi ini belum tersedia.');
       return;
     }
@@ -192,7 +181,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     );
     if (saved != true || !mounted) return;
     await _controller.loadDetail();
-    if (mounted) _showSnack('Produk berhasil diperbarui.');
+    if (mounted) {
+      _showSnack('Produk berhasil diperbarui.', type: AppToastType.success);
+    }
   }
 
   /// Konfirmasi lalu hapus produk (soft delete).
@@ -230,30 +221,24 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     try {
       await ProductRepository().deleteProduct(_controller.product.id);
       if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.pop(context);
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Produk berhasil dihapus.'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      showAppToast(
+        context,
+        message: 'Produk berhasil dihapus.',
+        type: AppToastType.success,
       );
+      Navigator.pop(context);
     } on ApiException catch (e) {
-      if (mounted) _showSnack(e.displayMessage);
+      if (mounted) _showSnack(e.displayMessage, type: AppToastType.error);
     } catch (_) {
-      if (mounted) _showSnack('Gagal menghapus produk. Coba lagi.');
+      if (mounted) {
+        _showSnack('Gagal menghapus produk. Coba lagi.',
+            type: AppToastType.error);
+      }
     }
   }
 
-  void _showSnack(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+  void _showSnack(String message, {AppToastType type = AppToastType.info}) {
+    showAppToast(context, message: message, type: type);
   }
 
   void _submitOffer() {
@@ -265,7 +250,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     final cleaned = _controller.offerController.text.trim().replaceAll('.', '');
     final amount = int.tryParse(cleaned);
     if (amount == null || amount <= 0) {
-      _showSnack('Silakan masukkan nominal penawaran harga');
+      _showSnack(
+        'Silakan masukkan nominal penawaran harga',
+        type: AppToastType.warning,
+      );
       return;
     }
 
@@ -525,8 +513,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                                 onChatTap: _openChatDialog,
                                                 onSubmitOffer: _submitOffer,
                                                 onReportTap: _showOptionsSheet,
-                                                sellerRating:
-                                                    _controller.sellerStats.rating,
+                                                sellerRating: _controller
+                                                    .sellerStats.rating,
                                                 sellerReviewsCount: _controller
                                                     .sellerStats.reviewsCount,
                                                 isOwner:
@@ -570,7 +558,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                                   _controller.viewer.isOwner,
                                               onEditTap: _editProduct,
                                               onDeleteTap: _deleteProduct,
-                                              activeOrder: _controller.activeOrder,
+                                              activeOrder:
+                                                  _controller.activeOrder,
                                               onOpenChat: _openActiveOrderChat,
                                             ),
                                           ],
@@ -579,8 +568,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                       ProductReviewsSection(
                                         reviews: _controller.reviews,
                                         rating: _controller.sellerStats.rating,
-                                        reviewsCount:
-                                            _controller.sellerStats.reviewsCount,
+                                        reviewsCount: _controller
+                                            .sellerStats.reviewsCount,
                                         horizontalPadding: isWide ? 0 : 16,
                                       ),
 
@@ -607,30 +596,28 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                             showLoginPopup(context);
                                             return;
                                           }
-                                          final messenger =
-                                              ScaffoldMessenger.of(context);
                                           await _controller
                                               .toggleSimilarFavorite(item);
-                                          if (!mounted) return;
-                                          final idx = _controller.similarProducts
-                                              .indexWhere((e) => e.id == item.id);
+                                          if (!context.mounted) return;
+                                          final idx = _controller
+                                              .similarProducts
+                                              .indexWhere(
+                                                  (e) => e.id == item.id);
                                           final current = idx == -1
                                               ? item
-                                              : _controller.similarProducts[idx];
+                                              : _controller
+                                                  .similarProducts[idx];
                                           final message =
                                               _controller.favoriteError;
-                                          messenger.hideCurrentSnackBar();
-                                          messenger.showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                message ??
-                                                    (current.isFavorite
-                                                        ? '⭐ Produk ditambahkan ke Favorit!'
-                                                        : 'Produk dihapus dari Favorit'),
-                                              ),
-                                              behavior:
-                                                  SnackBarBehavior.floating,
-                                            ),
+                                          showAppToast(
+                                            context,
+                                            message: message ??
+                                                (current.isFavorite
+                                                    ? '⭐ Produk ditambahkan ke Favorit!'
+                                                    : 'Produk dihapus dari Favorit'),
+                                            type: message != null
+                                                ? AppToastType.error
+                                                : AppToastType.success,
                                           );
                                         },
                                         onReportTap: _showOptionsSheet,

@@ -9,6 +9,7 @@ import '../../repositories/favorite_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/navigation_helper.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/location_picker_sheet.dart';
 import '../auth/login_popup.dart';
 import '../navigation/top_appBar.dart';
@@ -92,11 +93,10 @@ class _HomeScreenState extends State<HomeScreen> {
     } on ApiException catch (e) {
       HomeController.instance.toggleFavoriteLocal(p);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.displayMessage),
-          behavior: SnackBarBehavior.floating,
-        ),
+      showAppToast(
+        context,
+        message: e.displayMessage,
+        type: AppToastType.error,
       );
     } catch (_) {
       HomeController.instance.toggleFavoriteLocal(p);
@@ -210,7 +210,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   : const BannerSlider(),
             ),
           ),
-
           SliverToBoxAdapter(child: _sectionTitle('Mau cari apa?')),
           SliverToBoxAdapter(
             child: CategoryList(
@@ -223,7 +222,6 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
           ),
-
           if (c.nearby.isNotEmpty) ...[
             SliverToBoxAdapter(
               child: _sectionTitle(
@@ -249,7 +247,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ],
-
           SliverToBoxAdapter(
             child: _sectionTitle(
               'Baru di RePake',
@@ -276,7 +273,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   (context, row) {
                     final a = c.latest[row * 2];
                     final bIndex = row * 2 + 1;
-                    final b = bIndex < c.latest.length ? c.latest[bIndex] : null;
+                    final b =
+                        bIndex < c.latest.length ? c.latest[bIndex] : null;
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: IntrinsicHeight(
@@ -299,7 +297,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-
           const SliverToBoxAdapter(child: SizedBox(height: 96)),
         ],
       ),

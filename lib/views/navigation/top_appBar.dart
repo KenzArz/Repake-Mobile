@@ -114,8 +114,11 @@ class _TopAppBarState extends State<TopAppBar> {
   }
 
   Future<void> _openNotifications() async {
+    final shell = MainShellScope.maybeOf(context);
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+      MaterialPageRoute(
+        builder: (_) => NotificationsScreen(onOpenTab: shell?.selectTab),
+      ),
     );
     if (!mounted) return;
     NotificationController.instance.loadUnread(force: true);
@@ -209,8 +212,8 @@ class _TopAppBarState extends State<TopAppBar> {
                         borderRadius: BorderRadius.circular(8),
                         child: Image.asset(
                           'assets/images/repake_logo.jpg',
-                          width: 30,
-                          height: 30,
+                          width: 28,
+                          height: 28,
                           fit: BoxFit.cover,
                         ),
                       ),
@@ -220,7 +223,11 @@ class _TopAppBarState extends State<TopAppBar> {
                           'RePake',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.h3().copyWith(fontSize: 24),
+                          style: AppTextStyles.h4().copyWith(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                          ),
                         ),
                       ),
                     ],
@@ -312,19 +319,19 @@ class _SellButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.lime,
+      color: AppColors.lime400,
       borderRadius: BorderRadius.circular(8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         splashColor: AppColors.charcoal.withAlpha(40),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Text(
             '+Jual',
             style: AppTextStyles.label().copyWith(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
               color: AppColors.charcoal,
             ),
           ),
@@ -346,38 +353,39 @@ class _LocationPill extends StatelessWidget {
     return Material(
       color: AppColors.surfacePage,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         side: const BorderSide(color: AppColors.neutral300),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Container(
-          height: 42,
+          height: 38,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
               const Icon(
                 Icons.place_outlined,
-                size: 18,
-                color: AppColors.neutral600,
+                size: 16,
+                color: AppColors.neutral700,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 7),
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.body().copyWith(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.neutral700,
                   ),
                 ),
               ),
               const Icon(
                 Icons.keyboard_arrow_down,
-                size: 20,
-                color: AppColors.neutral600,
+                size: 18,
+                color: AppColors.neutral500,
               ),
             ],
           ),

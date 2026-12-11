@@ -1,13 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/NotificationController.dart';
+import '../../controllers/OrderController.dart';
+import '../../controllers/ProfileController.dart';
+import '../../core/api_exception.dart';
 import '../../models/NotificationModel.dart';
+import '../../repositories/chat_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../chat/chat_room_screen.dart';
+import '../orders/orders_screen.dart';
+import '../widgets/app_toast.dart';
 
 /// Halaman daftar notifikasi pengguna.
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key});
+  const NotificationsScreen({super.key, this.onOpenTab});
+
+  /// Pindah tab pada [MainShell] (mis. tab Transaksi untuk notifikasi pesanan).
+  /// Null bila halaman ini dibuka dari luar kerangka tab.
+  final void Function(int index)? onOpenTab;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -15,7 +26,11 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   final _controller = NotificationController.instance;
+  final _chatRepository = ChatRepository();
   final _scrollController = ScrollController();
+
+  /// Id notifikasi yang sedang membuka ruang chat (menampilkan spinner).
+  String? _openingId;
 
   @override
   void initState() {
@@ -64,9 +79,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   'Tandai semua dibaca',
                   style: AppTextStyles.smallLabel().copyWith(
                     fontWeight: FontWeight.w700,
-                    color: hasUnread
-                        ? AppColors.textPrimary
-                        : AppColors.textMuted,
+                    color:
+                        hasUnread ? AppColors.textPrimary : AppColors.textMuted,
                   ),
                 ),
               );
@@ -152,12 +166,87 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
+  /// Arahkan notifikasi ke tujuan yang sama seperti tautan `data.url` website:
+  /// chat untuk pesan/tawaran, tab Transaksi untuk pesanan selesai.
+  Future<void> _openNotification(NotificationModel item) async {
+    _controller.markReadLocally(item.id);
+
+    final kind = item.kind.toLowerCase();
+    final conversationId = item.conversationId;
+    final toOrderHistory =
+        kind == 'order_completed' || kind == 'order_receipt_confirmed';
+
+    if (!toOrderHistory &&
+        conversationId != null &&
+        conversationId.isNotEmpty) {
+      setState(() => _openingId = item.id);
+      try {
+        final detail = await _chatRepository.fetchConversation(conversationId);
+        if (!mounted) return;
+        setState(() => _openingId = null);
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => ChatRoomScreen(
+              chat: detail.conversation,
+              currentUserId: ProfileController.instance.currentUser.id,
+            ),
+          ),
+        );
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        setState(() => _openingId = null);
+        showAppToast(
+          context,
+          message: e.displayMessage,
+          type: AppToastType.error,
+        );
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _openingId = null);
+        showAppToast(
+          context,
+          message: 'Gagal membuka percakapan. Coba lagi.',
+          type: AppToastType.error,
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    // Notifikasi pesanan selesai: buka riwayat transaksi, seperti tautan
+    // `orders.index?view=riwayat` pada website.
+    if (toOrderHistory) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => OrdersScreen(
+            initialView: OrderController.viewHistory,
+            initialRole: kind == 'order_receipt_confirmed'
+                ? OrderController.roleSelling
+                : OrderController.roleBuying,
+          ),
+        ),
+      );
+      return;
+    }
+
+    final openTab = widget.onOpenTab;
+    if (openTab != null) {
+      openTab(3);
+      Navigator.of(context).pop();
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const OrdersScreen()),
+    );
+  }
+
   Widget _notificationTile(NotificationModel item) {
     final unread = item.isUnread;
+    final opening = _openingId == item.id;
     return Material(
       color: unread ? AppColors.lime50 : AppColors.surfacePage,
       child: InkWell(
-        onTap: () => _controller.markReadLocally(item.id),
+        onTap: opening ? null : () => _openNotification(item),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
@@ -167,8 +256,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color:
-                      unread ? AppColors.lime100 : AppColors.neutral100,
+                  color: unread ? AppColors.lime100 : AppColors.neutral100,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -232,6 +320,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: opening
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.charcoal,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: AppColors.neutral400,
+                      ),
               ),
             ],
           ),
@@ -335,22 +441,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final success = await _controller.markAllRead();
     if (!mounted) return;
 
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          success
-              ? 'Semua notifikasi ditandai sudah dibaca.'
-              : (_controller.error ?? 'Gagal menandai notifikasi.'),
-          style: AppTextStyles.body()
-              .copyWith(fontSize: 14, color: AppColors.textOnDark),
-        ),
-        backgroundColor:
-            success ? AppColors.charcoal : AppColors.errorBase,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
+    showAppToast(
+      context,
+      message: success
+          ? 'Semua notifikasi ditandai sudah dibaca.'
+          : (_controller.error ?? 'Gagal menandai notifikasi.'),
+      type: success ? AppToastType.success : AppToastType.error,
     );
     _controller.clearError();
   }

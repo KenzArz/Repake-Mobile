@@ -5,6 +5,7 @@ import '../../controllers/AuthController.dart';
 import '../../core/auth_config.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../widgets/app_toast.dart';
 
 /// Membuka Pop-up Modal "Masuk ke RePake" (Google Sign-In UNSIKA).
 /// Mengembalikan `true` jika user berhasil masuk.
@@ -44,7 +45,6 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
       _error = null;
     });
 
-    final messenger = ScaffoldMessenger.of(context);
     final success = await AuthController.instance.signInWithGoogle();
 
     if (!mounted) return;
@@ -61,28 +61,11 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
     widget.onSuccess?.call();
     Navigator.of(context).pop(true);
 
-    messenger.showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.check_circle_rounded,
-                color: AppColors.lime, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Berhasil masuk ke RePake!',
-                style: AppTextStyles.body().copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: AppColors.charcoal,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        duration: const Duration(seconds: 3),
-      ),
+    showAppToast(
+      context,
+      message: 'Berhasil masuk ke RePake!',
+      type: AppToastType.success,
+      duration: const Duration(seconds: 3),
     );
   }
 
@@ -148,9 +131,7 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
                     tooltip: 'Tutup',
                   ),
                 ),
-
                 const SizedBox(height: 4),
-
                 Container(
                   width: 68,
                   height: 68,
@@ -171,9 +152,7 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 20),
-
                 Text(
                   'Masuk ke RePake',
                   style: AppTextStyles.h3().copyWith(
@@ -183,9 +162,7 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
                     letterSpacing: -0.3,
                   ),
                 ),
-
                 const SizedBox(height: 10),
-
                 Text(
                   'Silahkan masuk menggunakan\nakun Google UNSIKA anda\nuntuk mulai menjelajahi RePake',
                   textAlign: TextAlign.center,
@@ -196,9 +173,7 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
                     fontWeight: FontWeight.w400,
                   ),
                 ),
-
                 const SizedBox(height: 24),
-
                 SizedBox(
                   width: double.infinity,
                   height: 50,
@@ -222,8 +197,8 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
                             height: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              valueColor:
-                                  AlwaysStoppedAnimation<Color>(AppColors.charcoal),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                  AppColors.charcoal),
                             ),
                           )
                         : Row(
@@ -243,7 +218,6 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
                           ),
                   ),
                 ),
-
                 if (_error != null) ...[
                   const SizedBox(height: 14),
                   Container(
@@ -270,7 +244,6 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
                     ),
                   ),
                 ],
-
                 if (kDebugMode && AuthConfig.hasDevToken) ...[
                   const SizedBox(height: 10),
                   TextButton(
@@ -284,9 +257,7 @@ class _LoginPopupDialogState extends State<LoginPopupDialog> {
                     ),
                   ),
                 ],
-
                 const SizedBox(height: 20),
-
                 Text(
                   'Dengan masuk, Anda menyetujui\nSyarat dan Ketentuan RePake',
                   textAlign: TextAlign.center,

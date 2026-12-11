@@ -11,6 +11,7 @@ import '../../models/UserModel.dart';
 import '../../repositories/cod_area_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../widgets/app_toast.dart';
 
 /// Halaman Form Edit Profil Pengguna (MVC Architecture - View Layer).
 ///
@@ -81,25 +82,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (!mounted) return;
 
     if (result != ProfileController.profileSavedMessage) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result ?? 'Terjadi kesalahan saat menyimpan data'),
-          backgroundColor: AppColors.errorBase,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
+      showAppToast(
+        context,
+        message: result ?? 'Terjadi kesalahan saat menyimpan data',
+        type: AppToastType.error,
       );
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(result!),
-        backgroundColor: AppColors.charcoal,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        duration: const Duration(seconds: 2),
-      ),
+    showAppToast(
+      context,
+      message: result!,
+      type: AppToastType.success,
+      duration: const Duration(seconds: 2),
     );
 
     // Kembali ke halaman sebelumnya dan kirim data user terbaru
@@ -174,9 +169,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     itemBuilder: (context, index) {
                       final area = areas[index];
                       final isSelected = _selectedKota != null &&
-                          _selectedKota == (area.city.isEmpty
-                              ? area.name
-                              : area.city);
+                          _selectedKota ==
+                              (area.city.isEmpty ? area.name : area.city);
 
                       return ListTile(
                         leading: Icon(
@@ -819,16 +813,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             onPressed: () {
               Navigator.pop(ctx);
               AuthController.instance.logout();
-              Navigator.of(context).popUntil((route) => route.isFirst);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: const Text('Anda telah keluar dari akun RePake.'),
-                  backgroundColor: AppColors.charcoal,
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                ),
+              showAppToast(
+                context,
+                message: 'Anda telah keluar dari akun RePake.',
+                type: AppToastType.info,
               );
+              Navigator.of(context).popUntil((route) => route.isFirst);
             },
             child: const Text('Keluar'),
           ),

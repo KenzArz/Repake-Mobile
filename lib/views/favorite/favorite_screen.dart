@@ -12,6 +12,7 @@ import '../navigation/main_shell.dart';
 import '../navigation/top_appBar.dart';
 import '../product/widgets/product_card.dart';
 import '../product/widgets/product_options_sheet.dart';
+import '../widgets/app_toast.dart';
 
 /// Halaman Favorite - Menampilkan daftar produk yang sudah di-favorite user.
 /// Layout menggunakan grid 2 kolom yang KONSISTEN dengan landing page (home_screen).
@@ -104,16 +105,10 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
     if (!mounted) return;
 
     if (!isStillFavorite && _controller.error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _controller.error!,
-            style: AppTextStyles.body().copyWith(fontWeight: FontWeight.w600),
-          ),
-          backgroundColor: AppColors.errorBase,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
+      showAppToast(
+        context,
+        message: _controller.error!,
+        type: AppToastType.error,
       );
       return;
     }
@@ -121,48 +116,22 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
     // Produk masih favorit (mis. hasil undo) - tidak perlu snackbar.
     if (isStillFavorite) return;
 
-    // Show snackbar feedback dengan undo action
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          '💔 Produk dihapus dari Favorit',
-          style: AppTextStyles.body().copyWith(
-            color: AppColors.textOnDark,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        backgroundColor: AppColors.charcoal,
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        duration: const Duration(seconds: 4),
-        // Flutter 3.50 membuat SnackBar dengan action persisten secara default;
-        // paksa tetap menutup otomatis agar tidak menutupi konten.
-        persist: false,
-        action: SnackBarAction(
-          label: 'BATAL',
-          textColor: AppColors.lime,
-          onPressed: () async {
-            // Toggle ulang lewat API lalu kembalikan ke posisi semula.
-            final restored = await _controller.toggle(p);
-            if (!mounted || restored) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  _controller.error ?? 'Gagal mengembalikan produk favorit.',
-                ),
-                backgroundColor: AppColors.errorBase,
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
+    // Toast feedback dengan undo action.
+    showAppToast(
+      context,
+      message: '💔 Produk dihapus dari Favorit',
+      type: AppToastType.info,
+      actionLabel: 'BATAL',
+      onAction: () async {
+        // Toggle ulang lewat API lalu kembalikan ke posisi semula.
+        final restored = await _controller.toggle(p);
+        if (!mounted || restored) return;
+        showAppToast(
+          context,
+          message: _controller.error ?? 'Gagal mengembalikan produk favorit.',
+          type: AppToastType.error,
+        );
+      },
     );
   }
 
@@ -219,7 +188,8 @@ class _FavoriteScreenState extends State<FavoriteScreen> {
                   if (_controller.status == FavoriteStatus.loading &&
                       _controller.isEmpty) {
                     return const Center(
-                      child: CircularProgressIndicator(color: AppColors.lime600),
+                      child:
+                          CircularProgressIndicator(color: AppColors.lime600),
                     );
                   }
 

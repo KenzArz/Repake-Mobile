@@ -158,7 +158,7 @@ class _BottomPillNav extends StatelessWidget {
             ),
             clipBehavior: Clip.antiAlias,
             child: SizedBox(
-              height: 62,
+              height: 58,
               child: Row(
                 children: [
                   for (var i = 0; i < items.length; i++)
@@ -190,7 +190,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.lime700 : AppColors.textPrimary;
+    final color = selected ? AppColors.lime700 : AppColors.neutral700;
 
     return Expanded(
       child: InkWell(
@@ -207,7 +207,7 @@ class _NavItem extends StatelessWidget {
                 children: [
                   Icon(
                     selected ? data.selectedIcon : data.icon,
-                    size: 25,
+                    size: 24,
                     color: color,
                   ),
                   if (data.badgeCount > 0)

@@ -202,6 +202,31 @@ class OrderController extends ChangeNotifier {
     load();
   }
 
+  /// Terapkan peran + tampilan sekaligus (mis. dari notifikasi pesanan lama)
+  /// dan muat sekali saja. Mengembalikan `true` bila data sudah dimuat.
+  bool configure({String? role, String? view}) {
+    var changed = false;
+
+    if (role != null &&
+        (role == roleBuying || role == roleSelling) &&
+        role != _role) {
+      _role = role;
+      _statusFilter = statusAll;
+      changed = true;
+    }
+
+    if (view != null &&
+        (view == viewActive || view == viewHistory) &&
+        view != _view) {
+      _view = view;
+      if (view == viewActive) _statusFilter = statusAll;
+      changed = true;
+    }
+
+    if (changed) load();
+    return changed;
+  }
+
   // ---------------------------------------------------------------------------
   // AKSI
   // ---------------------------------------------------------------------------
@@ -218,7 +243,8 @@ class OrderController extends ChangeNotifier {
   /// Penjual menyelesaikan pesanan dengan [completionType]
   /// (`stock_out` | `stock_available`).
   Future<bool> completeAsSeller(OrderModel order, String completionType) {
-    final label = completionType == 'stock_out' ? 'stok habis' : 'stok tersedia';
+    final label =
+        completionType == 'stock_out' ? 'stok habis' : 'stok tersedia';
     return _updateStatus(
       order.id,
       status: statusDone,

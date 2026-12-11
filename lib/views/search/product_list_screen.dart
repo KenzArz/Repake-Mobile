@@ -10,6 +10,7 @@ import '../../repositories/favorite_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/navigation_helper.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/location_picker_sheet.dart';
 import '../auth/login_popup.dart';
 import '../navigation/top_appBar.dart';
@@ -96,11 +97,10 @@ class _ProductListScreenState extends State<ProductListScreen> {
     } on ApiException catch (e) {
       _controller.toggleFavoriteLocal(p);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.displayMessage),
-          behavior: SnackBarBehavior.floating,
-        ),
+      showAppToast(
+        context,
+        message: e.displayMessage,
+        type: AppToastType.error,
       );
     } catch (_) {
       _controller.toggleFavoriteLocal(p);

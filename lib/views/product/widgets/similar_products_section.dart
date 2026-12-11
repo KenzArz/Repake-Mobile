@@ -30,8 +30,8 @@ class SimilarProductsSection extends StatelessWidget {
       children: [
         Text(
           'Produk yang Mirip',
-          style: AppTextStyles.h4().copyWith(
-            fontWeight: FontWeight.w800,
+          style: AppTextStyles.h5().copyWith(
+            fontWeight: FontWeight.w700,
             color: AppColors.charcoal,
           ),
         ),

@@ -8,10 +8,22 @@ import '../../models/OrderModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../navigation/main_shell.dart';
+import '../widgets/app_toast.dart';
 
 /// Halaman daftar pesanan (Pembelian / Penjualan).
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({super.key});
+  const OrdersScreen({
+    super.key,
+    this.initialRole,
+    this.initialView,
+  });
+
+  /// Hanya dipakai saat halaman dibuka langsung (mis. dari notifikasi):
+  /// `OrderController.roleBuying` / `roleSelling`.
+  final String? initialRole;
+
+  /// `OrderController.viewActive` / `viewHistory`.
+  final String? initialView;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -36,7 +48,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     AuthController.instance.role.addListener(_onRoleChanged);
     // Tab Transaksi dibangun oleh IndexedStack sejak awal; jangan memanggil
     // API saat masih guest agar tidak memicu 401.
-    if (!AuthController.instance.isGuest) _controller.load();
+    if (!AuthController.instance.isGuest) {
+      final applied = _controller.configure(
+        role: widget.initialRole,
+        view: widget.initialView,
+      );
+      if (!applied) _controller.load();
+    }
   }
 
   @override
@@ -763,8 +781,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             ),
           ),
           SimpleDialogOption(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop('stock_available'),
+            onPressed: () => Navigator.of(dialogContext).pop('stock_available'),
             child: _completionOption(
               Icons.check_circle_outline,
               'Stok tersedia',
@@ -799,8 +816,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
             children: [
               Text(
                 title,
-                style: AppTextStyles.label()
-                    .copyWith(fontWeight: FontWeight.w700),
+                style:
+                    AppTextStyles.label().copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 2),
               Text(
@@ -886,23 +903,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
     // Segarkan instance badge navbar agar jumlah pesanan aktif ikut turun
     // setelah aksi (batalkan/selesaikan/ulas).
     if (success) OrderController.instance.refresh();
-    final messenger = ScaffoldMessenger.of(context);
     final text = success
         ? (_controller.message ?? 'Berhasil.')
         : (_controller.error ?? 'Gagal memproses pesanan.');
 
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          text,
-          style: AppTextStyles.body()
-              .copyWith(fontSize: 14, color: AppColors.textOnDark),
-        ),
-        backgroundColor: success ? AppColors.charcoal : AppColors.errorBase,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
+    showAppToast(
+      context,
+      message: text,
+      type: success ? AppToastType.success : AppToastType.error,
     );
     _controller.clearFeedback();
   }
@@ -972,8 +980,7 @@ class _CancelOrderDialogState extends State<_CancelOrderDialog> {
           child: const Text('Kembali'),
         ),
         FilledButton(
-          onPressed: () =>
-              Navigator.of(context).pop(_reasonController.text),
+          onPressed: () => Navigator.of(context).pop(_reasonController.text),
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.errorBase,
             foregroundColor: AppColors.textOnDark,
@@ -1048,17 +1055,15 @@ class _ReviewDialogState extends State<_ReviewDialog> {
               final star = index + 1;
               final selected = star <= _rating;
               return IconButton(
-                onPressed: _submitting
-                    ? null
-                    : () => setState(() => _rating = star),
+                onPressed:
+                    _submitting ? null : () => setState(() => _rating = star),
                 tooltip: '$star bintang',
                 visualDensity: VisualDensity.compact,
                 icon: Icon(
                   selected ? Icons.star_rounded : Icons.star_border_rounded,
                   size: 32,
-                  color: selected
-                      ? AppColors.ratingYellow
-                      : AppColors.neutral400,
+                  color:
+                      selected ? AppColors.ratingYellow : AppColors.neutral400,
                 ),
               );
             }),

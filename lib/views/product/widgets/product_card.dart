@@ -42,7 +42,7 @@ class ProductCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,8 +130,9 @@ class _SellerRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.label().copyWith(
-                  fontSize: 13,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
+                  height: 1.25,
                 ),
               ),
               Text(
@@ -179,6 +180,7 @@ class _ImageWithOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isSold = product.status.toLowerCase() != 'dijual';
     return AspectRatio(
       /// PERSENTASE PROPORSI GAMBAR (Lebar : Tinggi)
       /// - 1.25 = Lebih lebar / pendek (Landscape)
@@ -186,7 +188,7 @@ class _ImageWithOverlay extends StatelessWidget {
       /// - 0.85 = LEBIH TINGGI (Portrait) -> Makin kecil nilainya, makin tinggi gambarnya
       aspectRatio: 1,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(10), // Melengkungkan sudut gambar
+        borderRadius: BorderRadius.circular(8), // Mengikuti rounded-lg web
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -199,19 +201,22 @@ class _ImageWithOverlay extends StatelessWidget {
               left: 8,
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+                  horizontal: 8,
+                  vertical: 2,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.lime,
-                  borderRadius: BorderRadius.circular(999),
+                  color: isSold
+                      ? AppColors.neutral200.withValues(alpha: 0.9)
+                      : AppColors.lime500.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
                   product.status,
                   style: AppTextStyles.label().copyWith(
-                    fontSize: 13,
+                    fontSize: 10,
+                    height: 1.4,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.charcoal,
+                    color: isSold ? AppColors.neutral700 : AppColors.charcoal,
                   ),
                 ),
               ),
@@ -225,8 +230,8 @@ class _ImageWithOverlay extends StatelessWidget {
                 onTap: onFavoriteTap,
                 behavior: HitTestBehavior.opaque,
                 child: Container(
-                  width: 32,
-                  height: 32,
+                  width: 30,
+                  height: 30,
                   decoration: const BoxDecoration(
                     color: Color(
                         0x73202320), // Background lingkaran hitam transparan
@@ -234,7 +239,7 @@ class _ImageWithOverlay extends StatelessWidget {
                   ),
                   child: Icon(
                     product.isFavorite ? Icons.favorite : Icons.favorite_border,
-                    size: 20,
+                    size: 16,
                     color: product.isFavorite
                         ? AppColors.lime
                         : AppColors.textOnDark,
@@ -309,18 +314,20 @@ class _ConditionChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: AppColors.lime50,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppColors.neutral200),
+        color: AppColors.neutral100,
+        borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: AppTextStyles.caption().copyWith(
-          color: AppColors.textSecondary,
+          fontSize: 10,
+          height: 1.4,
+          fontWeight: FontWeight.w500,
+          color: AppColors.neutral600,
         ),
       ),
     );
@@ -349,15 +356,15 @@ class _LabelSection extends StatelessWidget {
       children: [
         // Judul Produk (fixed height dengan maxLines)
         SizedBox(
-          height: titleMaxLines * 17.5, // Approximate line height
+          height: titleMaxLines * 17, // Approximate line height
           child: Text(
             product.title,
             maxLines: titleMaxLines,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyles.body().copyWith(
-              fontSize: 13.5,
-              height: 1.3,
-              fontWeight: FontWeight.w600,
+              fontSize: 12.5,
+              height: 1.35,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -368,9 +375,9 @@ class _LabelSection extends StatelessWidget {
           product.priceLabel,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.h5().copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
+          style: AppTextStyles.label().copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
           ),
         ),
         const SizedBox(height: 8),

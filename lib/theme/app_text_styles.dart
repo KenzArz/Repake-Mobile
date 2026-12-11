@@ -1,84 +1,116 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'app_colors.dart';
 
+/// Tipografi aplikasi.
+///
+/// Mengikuti `resources/css/theme/typography.css` pada website:
+/// - **Bricolage Grotesque** hanya untuk heading (display/h1–h5).
+/// - **Manrope** untuk body, label, caption, dan teks UI lain.
+///
+/// Font dibundel lewat `pubspec.yaml` (bukan `GoogleFonts` runtime) supaya
+/// bobot dan metrik huruf konsisten di semua perangkat, termasuk saat offline.
 class AppTextStyles {
   AppTextStyles._();
 
-  static TextStyle display() => GoogleFonts.bricolageGrotesque(
-        fontSize: 40,
+  static const String bodyFamily = 'Manrope';
+  static const String headingFamily = 'BricolageGrotesque';
+
+  static const List<String> _fallback = <String>['Roboto'];
+
+  static TextStyle _style({
+    required String family,
+    required double size,
+    required double height,
+    required FontWeight weight,
+    Color color = AppColors.textPrimary,
+    double? letterSpacing,
+  }) {
+    return TextStyle(
+      fontFamily: family,
+      fontFamilyFallback: _fallback,
+      fontSize: size,
+      height: height,
+      fontWeight: weight,
+      color: color,
+      letterSpacing: letterSpacing,
+    );
+  }
+
+  static TextStyle display() => _style(
+        family: headingFamily,
+        size: 40,
         height: 1.05,
-        fontWeight: FontWeight.w800,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w800,
       );
 
-  static TextStyle h1() => GoogleFonts.bricolageGrotesque(
-        fontSize: 32,
+  static TextStyle h1() => _style(
+        family: headingFamily,
+        size: 32,
         height: 1.1,
-        fontWeight: FontWeight.w700,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w700,
       );
 
-  static TextStyle h2() => GoogleFonts.bricolageGrotesque(
-        fontSize: 28,
+  static TextStyle h2() => _style(
+        family: headingFamily,
+        size: 28,
         height: 1.15,
-        fontWeight: FontWeight.w700,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w700,
       );
 
-  static TextStyle h3() => GoogleFonts.bricolageGrotesque(
-        fontSize: 24,
+  static TextStyle h3() => _style(
+        family: headingFamily,
+        size: 24,
         height: 1.2,
-        fontWeight: FontWeight.w700,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w700,
       );
 
-  static TextStyle h4() => GoogleFonts.bricolageGrotesque(
-        fontSize: 20,
+  static TextStyle h4() => _style(
+        family: headingFamily,
+        size: 20,
         height: 1.3,
-        fontWeight: FontWeight.w600,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w700,
       );
 
-  static TextStyle h5() => GoogleFonts.bricolageGrotesque(
-        fontSize: 18,
+  static TextStyle h5() => _style(
+        family: headingFamily,
+        size: 18,
         height: 1.4,
-        fontWeight: FontWeight.w600,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w600,
       );
 
-  static TextStyle bodyLarge() => GoogleFonts.manrope(
-        fontSize: 17,
+  static TextStyle bodyLarge() => _style(
+        family: bodyFamily,
+        size: 17,
         height: 1.6,
-        fontWeight: FontWeight.w400,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w400,
       );
 
-  static TextStyle body() => GoogleFonts.manrope(
-        fontSize: 16,
+  static TextStyle body() => _style(
+        family: bodyFamily,
+        size: 16,
         height: 1.6,
-        fontWeight: FontWeight.w400,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w400,
       );
 
-  static TextStyle label() => GoogleFonts.bricolageGrotesque(
-        fontSize: 14,
+  static TextStyle label() => _style(
+        family: bodyFamily,
+        size: 14,
         height: 1.5,
-        fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w500,
       );
 
-  static TextStyle smallLabel() => GoogleFonts.bricolageGrotesque(
-        fontSize: 12,
+  static TextStyle smallLabel() => _style(
+        family: bodyFamily,
+        size: 12,
         height: 1.5,
-        fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w500,
       );
 
-  static TextStyle caption() => GoogleFonts.manrope(
-        fontSize: 12,
+  static TextStyle caption() => _style(
+        family: bodyFamily,
+        size: 12,
         height: 1.4,
-        fontWeight: FontWeight.w400,
-        color: AppColors.textPrimary,
+        weight: FontWeight.w400,
       );
 }

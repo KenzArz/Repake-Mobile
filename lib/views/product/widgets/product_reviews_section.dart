@@ -32,7 +32,12 @@ class ProductReviewsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Ulasan Produk', style: AppTextStyles.h4()),
+          Text(
+            'Ulasan Produk',
+            style: AppTextStyles.h5().copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 8),
           Row(
             children: [

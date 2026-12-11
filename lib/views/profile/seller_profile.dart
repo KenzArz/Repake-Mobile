@@ -14,6 +14,7 @@ import '../admin/admin_dashboard_screen.dart';
 import '../chat/chat_room_screen.dart';
 import '../product/product_detail.dart';
 import '../product/widgets/product_card.dart';
+import '../widgets/app_toast.dart';
 import 'edit_profile_screen.dart';
 
 /// Halaman Profil Penjual (Seller Profile Page).
@@ -77,7 +78,8 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
-            const Icon(Icons.logout_rounded, color: AppColors.errorBase, size: 24),
+            const Icon(Icons.logout_rounded,
+                color: AppColors.errorBase, size: 24),
             const SizedBox(width: 8),
             Text(
               'Konfirmasi Keluar',
@@ -113,16 +115,12 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
             onPressed: () {
               Navigator.pop(ctx);
               AuthController.instance.logout();
-              Navigator.of(context).popUntil((route) => route.isFirst);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: const Text('Anda telah keluar dari akun RePake.'),
-                  backgroundColor: AppColors.charcoal,
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                ),
+              showAppToast(
+                context,
+                message: 'Anda telah keluar dari akun RePake.',
+                type: AppToastType.info,
               );
+              Navigator.of(context).popUntil((route) => route.isFirst);
             },
             child: const Text('Keluar'),
           ),
@@ -199,13 +197,15 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([ProfileController.instance, _sellerController]),
+      listenable:
+          Listenable.merge([ProfileController.instance, _sellerController]),
       builder: (context, _) {
         if (_sellerController.status == SellerStatus.loading &&
             _sellerProducts.isEmpty) {
           return const Scaffold(
             backgroundColor: AppColors.surfacePage,
-            body: Center(child: CircularProgressIndicator(color: AppColors.lime600)),
+            body: Center(
+                child: CircularProgressIndicator(color: AppColors.lime600)),
           );
         }
 
@@ -295,11 +295,10 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                           ? _sellerController.id
                           : null);
                   if (sellerKey == null || sellerKey.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Tautan profil tidak tersedia.'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
+                    showAppToast(
+                      context,
+                      message: 'Tautan profil tidak tersedia.',
+                      type: AppToastType.info,
                     );
                     return;
                   }
@@ -309,14 +308,10 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                     ),
                   );
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Tautan profil $displayName disalin!'),
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
+                  showAppToast(
+                    context,
+                    message: 'Tautan profil $displayName disalin!',
+                    type: AppToastType.success,
                   );
                 },
               ),
@@ -539,14 +534,13 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                                   setState(() {
                                     _isFollowing = !_isFollowing;
                                   });
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(_isFollowing
-                                          ? 'Mengikuti ${widget.sellerName}'
-                                          : 'Berhenti mengikuti ${widget.sellerName}'),
-                                      behavior: SnackBarBehavior.floating,
-                                      duration: const Duration(seconds: 1),
-                                    ),
+                                  showAppToast(
+                                    context,
+                                    message: _isFollowing
+                                        ? 'Mengikuti ${widget.sellerName}'
+                                        : 'Berhenti mengikuti ${widget.sellerName}',
+                                    type: AppToastType.success,
+                                    duration: const Duration(seconds: 1),
                                   );
                                 },
                                 child: Text(
@@ -693,43 +687,43 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                   )
                 else
                   Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Column(
-                    children: [
-                      for (int i = 0; i < _sellerProducts.length; i += 2) ...[
-                        if (i > 0) const SizedBox(height: 12),
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                child: _buildProductCard(
-                                  context,
-                                  _sellerProducts[i],
-                                  avatarImage,
-                                  displayName,
-                                  displayLocation,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      children: [
+                        for (int i = 0; i < _sellerProducts.length; i += 2) ...[
+                          if (i > 0) const SizedBox(height: 12),
+                          IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: _buildProductCard(
+                                    context,
+                                    _sellerProducts[i],
+                                    avatarImage,
+                                    displayName,
+                                    displayLocation,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: (i + 1 < _sellerProducts.length)
-                                    ? _buildProductCard(
-                                        context,
-                                        _sellerProducts[i + 1],
-                                        avatarImage,
-                                        displayName,
-                                        displayLocation,
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
-                            ],
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: (i + 1 < _sellerProducts.length)
+                                      ? _buildProductCard(
+                                          context,
+                                          _sellerProducts[i + 1],
+                                          avatarImage,
+                                          displayName,
+                                          displayLocation,
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
                 const SizedBox(height: 32),
               ],
             ),
@@ -767,11 +761,10 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
       },
       onFavoriteTap: () async {
         if (AuthController.instance.isGuest) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Silakan masuk untuk menyimpan favorit.'),
-              behavior: SnackBarBehavior.floating,
-            ),
+          showAppToast(
+            context,
+            message: 'Silakan masuk untuk menyimpan favorit.',
+            type: AppToastType.warning,
           );
           return;
         }
@@ -786,11 +779,10 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
         } on ApiException catch (e) {
           _sellerController.toggleFavoriteLocal(item.id);
           if (!context.mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(e.displayMessage),
-              behavior: SnackBarBehavior.floating,
-            ),
+          showAppToast(
+            context,
+            message: e.displayMessage,
+            type: AppToastType.error,
           );
         } catch (_) {
           _sellerController.toggleFavoriteLocal(item.id);
@@ -829,14 +821,10 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                 title: const Text('Bagikan Produk'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Tautan "${product.title}" disalin!'),
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
+                  showAppToast(
+                    context,
+                    message: 'Tautan "${product.title}" disalin!',
+                    type: AppToastType.success,
                   );
                 },
               ),
@@ -851,11 +839,10 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Laporan Anda telah dikirim.'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
+                  showAppToast(
+                    context,
+                    message: 'Laporan Anda telah dikirim.',
+                    type: AppToastType.success,
                   );
                 },
               ),
@@ -869,11 +856,10 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
   Future<void> _showChatBottomSheet(BuildContext context) async {
     final products = _sellerProducts;
     if (products.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Penjual belum memiliki produk untuk diobrolkan.'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      showAppToast(
+        context,
+        message: 'Penjual belum memiliki produk untuk diobrolkan.',
+        type: AppToastType.info,
       );
       return;
     }
@@ -968,20 +954,18 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                     );
                   } on ApiException catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(e.displayMessage),
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      showAppToast(
+                        context,
+                        message: e.displayMessage,
+                        type: AppToastType.error,
                       );
                     }
                   } catch (_) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Gagal membuka chat. Coba lagi.'),
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      showAppToast(
+                        context,
+                        message: 'Gagal membuka chat. Coba lagi.',
+                        type: AppToastType.error,
                       );
                     }
                   }

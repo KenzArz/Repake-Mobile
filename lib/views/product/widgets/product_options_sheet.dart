@@ -9,6 +9,7 @@ import '../../../repositories/product_repository.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_text_styles.dart';
 import '../../auth/login_popup.dart';
+import '../../widgets/app_toast.dart';
 
 /// Sheet opsi produk yang dipakai bersama oleh kartu produk dan halaman detail.
 ///
@@ -66,8 +67,8 @@ Future<void> showProductOptionsSheet(
               ),
             if (isOwner && onDelete != null)
               ListTile(
-                leading:
-                    const Icon(Icons.delete_outline, color: AppColors.errorBase),
+                leading: const Icon(Icons.delete_outline,
+                    color: AppColors.errorBase),
                 title: Text(
                   'Hapus Produk',
                   style: AppTextStyles.label().copyWith(
@@ -127,11 +128,10 @@ Future<void> _copyProductLink(
     ClipboardData(text: 'https://repake.dpdns.org$path'),
   );
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text('Tautan "${product.title}" disalin!'),
-      behavior: SnackBarBehavior.floating,
-    ),
+  showAppToast(
+    context,
+    message: 'Tautan "${product.title}" disalin!',
+    type: AppToastType.success,
   );
 }
 
@@ -146,14 +146,9 @@ void _showReportDialog(BuildContext context, ProductModel product) {
   var selected = 'penipuan';
   final detailController = TextEditingController();
 
-  void snack(String message) {
+  void snack(String message, {AppToastType type = AppToastType.info}) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    showAppToast(context, message: message, type: type);
   }
 
   showDialog<void>(
@@ -213,7 +208,8 @@ void _showReportDialog(BuildContext context, ProductModel product) {
             onPressed: () async {
               final detail = detailController.text.trim();
               if (detail.length < 5) {
-                snack('Keterangan minimal 5 karakter.');
+                snack('Keterangan minimal 5 karakter.',
+                    type: AppToastType.warning);
                 return;
               }
               Navigator.pop(dialogContext);
@@ -223,11 +219,13 @@ void _showReportDialog(BuildContext context, ProductModel product) {
                   alasan: selected,
                   keterangan: detail,
                 );
-                snack('Laporan Anda telah dikirim dan sedang ditinjau.');
+                snack('Laporan Anda telah dikirim dan sedang ditinjau.',
+                    type: AppToastType.success);
               } on ApiException catch (e) {
-                snack(e.displayMessage);
+                snack(e.displayMessage, type: AppToastType.error);
               } catch (_) {
-                snack('Gagal mengirim laporan. Coba lagi.');
+                snack('Gagal mengirim laporan. Coba lagi.',
+                    type: AppToastType.error);
               }
             },
             child: Text(

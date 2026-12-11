@@ -17,9 +17,8 @@ analyzer:
   errors:
     # Flutter 3.50 menandai package:flutter/material.dart sebagai deprecated dan
     # menawarkan migrasi ke package:material_ui/material_ui.dart. Migrasi itu
-    # belum aman di proyek ini (google_fonts 6.3.3 masih memakai
-    # package:flutter/material.dart, dan lib/main.dart tidak boleh diubah),
-    # jadi hint-nya dimatikan agar quick-fix tersebut tidak terpakai lagi.
+    # belum aman di proyek ini (lib/main.dart tidak boleh diubah), jadi
+    # hint-nya dimatikan agar quick-fix tersebut tidak terpakai lagi.
     deprecated_member_use: ignore
 include: package:flutter_lints/flutter.yaml
 
