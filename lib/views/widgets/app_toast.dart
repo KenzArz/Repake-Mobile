@@ -203,7 +203,12 @@ class _ToastOverlayState extends State<_ToastOverlay>
     if (_closing) return;
     _closing = true;
     _progress.stop();
-    await _enter.reverse();
+    try {
+      await _enter.reverse();
+    } on TickerCanceled {
+      // Overlay sudah dilepas lebih dulu (mis. toast baru menggantikan).
+      return;
+    }
     if (mounted) widget.onDismissed();
   }
 
