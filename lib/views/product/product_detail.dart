@@ -18,6 +18,7 @@ import 'add_product_screen.dart';
 import 'widgets/product_detail_app_bar.dart';
 import 'widgets/product_gallery.dart';
 import 'widgets/product_info_section.dart';
+import 'widgets/product_options_sheet.dart';
 import 'widgets/similar_products_section.dart';
 
 // Re-export SellerProfilePage & ProductDetailController untuk kemudahan akses
@@ -409,114 +410,16 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     );
   }
 
-  void _showReportDialog() {
-    if (AuthController.instance.isGuest) {
-      showLoginPopup(context);
-      return;
-    }
-
-    const reasons = <String, String>{
-      'penipuan': 'Penipuan',
-      'barang_palsu': 'Barang palsu',
-      'konten_tidak_pantas': 'Konten tidak pantas',
-      'harga_tidak_wajar': 'Harga tidak wajar',
-      'lainnya': 'Lainnya',
-    };
-    var selected = 'penipuan';
-    final detailController = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Laporkan Produk'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Produk "${_controller.product.title.replaceAll('\n', ' ')}" '
-                  'dari ${_controller.product.sellerName}.',
-                  style: AppTextStyles.body(),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: selected,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Alasan'),
-                  items: [
-                    for (final entry in reasons.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setDialogState(() => selected = value);
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: detailController,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Keterangan',
-                    hintText: 'Jelaskan alasan laporanmu (min. 5 karakter)',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.errorBase,
-              ),
-              onPressed: () async {
-                final detail = detailController.text.trim();
-                if (detail.length < 5) {
-                  _showSnack('Keterangan minimal 5 karakter.');
-                  return;
-                }
-                Navigator.pop(ctx);
-                try {
-                  await ProductRepository().reportProduct(
-                    id: _controller.product.id,
-                    alasan: selected,
-                    keterangan: detail,
-                  );
-                  if (mounted) {
-                    _showSnack('Laporan Anda telah dikirim dan sedang ditinjau.');
-                  }
-                } on ApiException catch (e) {
-                  if (mounted) _showSnack(e.displayMessage);
-                } catch (_) {
-                  if (mounted) _showSnack('Gagal mengirim laporan. Coba lagi.');
-                }
-              },
-              child: Text(
-                'Laporkan',
-                style: AppTextStyles.label().copyWith(
-                  color: AppColors.textOnDark,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ).whenComplete(detailController.dispose);
+  /// Menu opsi produk (Edit/Hapus untuk pemilik, Laporkan untuk pengguna lain,
+  /// plus Bagikan) — mengikuti menu titik-tiga di website.
+  void _showOptionsSheet() {
+    showProductOptionsSheet(
+      context,
+      _controller.product,
+      onEdit: _editProduct,
+      onDelete: _deleteProduct,
+    );
   }
-
-  // ---------------------------------------------------------------------------
-  // BUILD METHOD (PRESENTATION LAYER)
-  // ---------------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -620,7 +523,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                                     _controller.offerController,
                                                 onChatTap: _openChatDialog,
                                                 onSubmitOffer: _submitOffer,
-                                                onReportTap: _showReportDialog,
+                                                onReportTap: _showOptionsSheet,
                                                 sellerRating:
                                                     _controller.sellerStats.rating,
                                                 sellerReviewsCount: _controller
@@ -657,7 +560,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                                   _controller.offerController,
                                               onChatTap: _openChatDialog,
                                               onSubmitOffer: _submitOffer,
-                                              onReportTap: _showReportDialog,
+                                              onReportTap: _showOptionsSheet,
                                               sellerRating: _controller
                                                   .sellerStats.rating,
                                               sellerReviewsCount: _controller
@@ -721,7 +624,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                             ),
                                           );
                                         },
-                                        onReportTap: _showReportDialog,
+                                        onReportTap: _showOptionsSheet,
                                       ),
                                     ],
                                   ),

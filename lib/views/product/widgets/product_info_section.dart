@@ -512,99 +512,108 @@ class ProductInfoSection extends StatelessWidget {
   Widget _buildSellerInfoRow(BuildContext context) {
     return Row(
       children: [
-        Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            splashColor: AppColors.charcoal.withAlpha(25),
-            highlightColor: AppColors.charcoal.withAlpha(18),
-            onTap: () {
-              if (product.sellerId != null && product.sellerId!.isNotEmpty) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => SellerProfilePage(
-                      sellerId: product.sellerId!,
+        Expanded(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              splashColor: AppColors.charcoal.withAlpha(25),
+              highlightColor: AppColors.charcoal.withAlpha(18),
+              onTap: () {
+                if (product.sellerId != null && product.sellerId!.isNotEmpty) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => SellerProfilePage(
+                        sellerId: product.sellerId!,
+                      ),
                     ),
-                  ),
-                );
-              } else {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => SellerProfilePage(
-                      sellerName: product.sellerName,
-                      location: product.location,
-                      rating: 4.5,
+                  );
+                } else {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => SellerProfilePage(
+                        sellerName: product.sellerName,
+                        location: product.location,
+                        rating: 4.5,
+                      ),
                     ),
-                  ),
-                );
-              }
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              child: Row(
-                children: [
-              CircleAvatar(
-                radius: 19,
-                backgroundColor: AppColors.neutral200,
-                backgroundImage: product.sellerAvatarUrl != null
-                    ? NetworkImage(product.sellerAvatarUrl!)
-                    : null,
-                child: product.sellerAvatarUrl == null
-                    ? const Icon(Icons.person,
-                        color: AppColors.textOnDark, size: 22)
-                    : null,
+                  );
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 19,
+                      backgroundColor: AppColors.neutral200,
+                      backgroundImage: product.sellerAvatarUrl != null
+                          ? NetworkImage(product.sellerAvatarUrl!)
+                          : null,
+                      child: product.sellerAvatarUrl == null
+                          ? const Icon(Icons.person,
+                              color: AppColors.textOnDark, size: 22)
+                          : null,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  product.sellerName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.label().copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14.5,
+                                    color: AppColors.charcoal,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Icon(
+                                Icons.star,
+                                color: AppColors.ratingYellow,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                sellerReviewsCount > 0
+                                    ? sellerRating.toStringAsFixed(1)
+                                    : '—',
+                                style: AppTextStyles.label().copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                  color: AppColors.charcoal,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${product.location} · ${product.postedAgo}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.caption().copyWith(
+                              color: AppColors.textMuted,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        product.sellerName,
-                        style: AppTextStyles.label().copyWith(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14.5,
-                          color: AppColors.charcoal,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(
-                        Icons.star,
-                        color: AppColors.ratingYellow,
-                        size: 16,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        sellerReviewsCount > 0
-                            ? sellerRating.toStringAsFixed(1)
-                            : '—',
-                        style: AppTextStyles.label().copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: AppColors.charcoal,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${product.location} · ${product.postedAgo}',
-                    style: AppTextStyles.caption().copyWith(
-                      color: AppColors.textMuted,
-                      fontSize: 11.5,
-                    ),
-                  ),
-                ],
-              ),
-              ],
             ),
           ),
         ),
-      ),
-      const Spacer(),
         IconButton(
           icon: const Icon(
             Icons.more_vert,

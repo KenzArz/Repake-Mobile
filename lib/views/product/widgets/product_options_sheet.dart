@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../controllers/AuthController.dart';
+import '../../../controllers/ProfileController.dart';
 import '../../../core/api_exception.dart';
 import '../../../models/ProductModel.dart';
 import '../../../repositories/product_repository.dart';
@@ -9,17 +10,26 @@ import '../../../theme/app_colors.dart';
 import '../../../theme/app_text_styles.dart';
 import '../../auth/login_popup.dart';
 
-/// Sheet opsi produk (Bagikan / Laporkan) yang dipakai bersama oleh kartu
-/// produk di beranda, katalog, favorit, dan profil penjual.
+/// Sheet opsi produk yang dipakai bersama oleh kartu produk dan halaman detail.
+///
+/// Mengikuti menu opsi di website: pemilik melihat Edit/Hapus, pengguna lain
+/// melihat Laporkan, dan keduanya bisa membagikan tautan produk.
 Future<void> showProductOptionsSheet(
   BuildContext context,
-  ProductModel product,
-) async {
+  ProductModel product, {
+  VoidCallback? onEdit,
+  VoidCallback? onDelete,
+}) async {
   if (AuthController.instance.isGuest) {
     await showLoginPopup(context);
     return;
   }
   if (!context.mounted) return;
+
+  final currentUserId = ProfileController.instance.currentUser.id;
+  final isOwner = product.sellerId != null &&
+      product.sellerId!.isNotEmpty &&
+      product.sellerId == currentUserId;
 
   await showModalBottomSheet<void>(
     context: context,
@@ -42,6 +52,50 @@ Future<void> showProductOptionsSheet(
               ),
             ),
             const SizedBox(height: 16),
+            if (isOwner && onEdit != null)
+              ListTile(
+                leading: const Icon(
+                  Icons.edit_outlined,
+                  color: AppColors.charcoal,
+                ),
+                title: const Text('Edit Produk'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  onEdit();
+                },
+              ),
+            if (isOwner && onDelete != null)
+              ListTile(
+                leading:
+                    const Icon(Icons.delete_outline, color: AppColors.errorBase),
+                title: Text(
+                  'Hapus Produk',
+                  style: AppTextStyles.label().copyWith(
+                    color: AppColors.errorBase,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  onDelete();
+                },
+              ),
+            if (!isOwner)
+              ListTile(
+                leading:
+                    const Icon(Icons.flag_outlined, color: AppColors.errorBase),
+                title: Text(
+                  'Laporkan Produk',
+                  style: AppTextStyles.label().copyWith(
+                    color: AppColors.errorBase,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _showReportDialog(context, product);
+                },
+              ),
             ListTile(
               leading: const Icon(
                 Icons.share_outlined,
@@ -51,21 +105,6 @@ Future<void> showProductOptionsSheet(
               onTap: () async {
                 Navigator.pop(sheetContext);
                 await _copyProductLink(context, product);
-              },
-            ),
-            ListTile(
-              leading:
-                  const Icon(Icons.flag_outlined, color: AppColors.errorBase),
-              title: Text(
-                'Laporkan Produk',
-                style: AppTextStyles.label().copyWith(
-                  color: AppColors.errorBase,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _showReportDialog(context, product);
               },
             ),
             const SizedBox(height: 12),
