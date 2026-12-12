@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../models/ProductReview.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_text_styles.dart';
+import '../../widgets/app_network_image.dart';
 
 /// Section "Ulasan Produk" pada halaman detail, mengikuti website:
 /// ringkasan rating + daftar ulasan pembeli (maks. 20 dari API).
@@ -115,7 +116,11 @@ class _ReviewCard extends StatelessWidget {
                 radius: 16,
                 backgroundColor: AppColors.neutral200,
                 backgroundImage: (avatarUrl != null && avatarUrl.isNotEmpty)
-                    ? NetworkImage(avatarUrl)
+                    ? appNetworkImageProvider(
+                        avatarUrl,
+                        context: context,
+                        logicalWidth: 32,
+                      )
                     : null,
                 child: (avatarUrl == null || avatarUrl.isEmpty)
                     ? const Icon(

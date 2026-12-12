@@ -14,6 +14,7 @@ import '../../models/ProductModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../auth/login_popup.dart';
+import '../widgets/app_network_image.dart';
 import '../widgets/app_toast.dart';
 import 'product_detail.dart';
 
@@ -618,8 +619,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   child: SizedBox(
                     width: 96,
                     height: 96,
-                    child: Image.network(
-                      images[i],
+                    child: AppNetworkImage(
+                      url: images[i],
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => Container(
                         color: AppColors.neutral200,

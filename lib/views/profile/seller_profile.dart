@@ -14,6 +14,7 @@ import '../admin/admin_dashboard_screen.dart';
 import '../chat/chat_room_screen.dart';
 import '../product/product_detail.dart';
 import '../product/widgets/product_card.dart';
+import '../widgets/app_network_image.dart';
 import '../widgets/app_toast.dart';
 import 'edit_profile_screen.dart';
 
@@ -173,15 +174,23 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
     return ProfileController.instance.currentUser.bio;
   }
 
-  ImageProvider? _getAvatarImage() {
+  ImageProvider? _getAvatarImage(BuildContext context) {
     if (_sellerController.status == SellerStatus.ready &&
         _sellerController.avatarUrl != null) {
-      return NetworkImage(_sellerController.avatarUrl!);
+      return appNetworkImageProvider(
+        _sellerController.avatarUrl!,
+        context: context,
+        logicalWidth: 72,
+      );
     }
     // Fallback ke ProfileController
     final user = ProfileController.instance.currentUser;
     if (user.avatarUrl != null && user.avatarUrl!.isNotEmpty) {
-      return NetworkImage(user.avatarUrl!);
+      return appNetworkImageProvider(
+        user.avatarUrl!,
+        context: context,
+        logicalWidth: 72,
+      );
     }
     return null;
   }
@@ -244,7 +253,7 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
 
         final displayName = this.displayName;
         final displayLocation = this.displayLocation;
-        final avatarImage = _getAvatarImage();
+        final avatarImage = _getAvatarImage(context);
         final user = ProfileController.instance.currentUser;
 
         final isSelf = widget.isOwnProfile ||
@@ -317,12 +326,11 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
               ),
             ],
           ),
-          body: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header info penjual
-                Container(
+          body: CustomScrollView(
+            slivers: [
+              // Header info penjual
+              SliverToBoxAdapter(
+                child: Container(
                   color: AppColors.surfaceElevated,
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -585,8 +593,10 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                     ],
                   ),
                 ),
-                if (isSelf && AuthController.instance.isAdmin)
-                  Padding(
+              ),
+              if (isSelf && AuthController.instance.isAdmin)
+                SliverToBoxAdapter(
+                  child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                     child: SizedBox(
                       width: double.infinity,
@@ -615,9 +625,13 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                       ),
                     ),
                   ),
-                const SizedBox(height: 12),
-                // Header Daftar Produk
-                Padding(
+                ),
+              const SliverToBoxAdapter(
+                child: SizedBox(height: 12),
+              ),
+              // Header Daftar Produk
+              SliverToBoxAdapter(
+                child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Row(
@@ -641,9 +655,11 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                     ],
                   ),
                 ),
-                // Grid Produk Penjual (2 Kolom Menggunakan ProductCard Sesuai Desain PDF)
-                if (_sellerProducts.isEmpty)
-                  Padding(
+              ),
+              // Grid Produk Penjual (2 Kolom Menggunakan ProductCard Sesuai Desain PDF)
+              if (_sellerProducts.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                     child: Container(
                       width: double.infinity,
@@ -684,15 +700,20 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                         ],
                       ),
                     ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Column(
-                      children: [
-                        for (int i = 0; i < _sellerProducts.length; i += 2) ...[
-                          if (i > 0) const SizedBox(height: 12),
-                          IntrinsicHeight(
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, rowIndex) {
+                        final i = rowIndex * 2;
+                        return Padding(
+                          padding: EdgeInsets.only(
+                            top: rowIndex > 0 ? 12 : 0,
+                          ),
+                          child: IntrinsicHeight(
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -720,13 +741,16 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                               ],
                             ),
                           ),
-                        ],
-                      ],
+                        );
+                      },
+                      childCount: (_sellerProducts.length + 1) ~/ 2,
                     ),
                   ),
-                const SizedBox(height: 32),
-              ],
-            ),
+                ),
+              const SliverToBoxAdapter(
+                child: SizedBox(height: 32),
+              ),
+            ],
           ),
         );
       },

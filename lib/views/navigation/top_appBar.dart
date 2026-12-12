@@ -14,6 +14,7 @@ import '../auth/login_popup.dart';
 import '../admin/admin_dashboard_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../product/add_product_screen.dart';
+import '../widgets/app_network_image.dart';
 import 'main_shell.dart';
 
 /// Appbar Repake dengan 2 kondisi:
@@ -490,7 +491,11 @@ class _ProfileButton extends StatelessWidget {
             ImageProvider? avatarImage;
             if (avatarFile != null) {
               if (kIsWeb) {
-                avatarImage = NetworkImage(avatarFile.path);
+                avatarImage = appNetworkImageProvider(
+                  avatarFile.path,
+                  context: context,
+                  logicalWidth: 34,
+                );
               } else {
                 avatarImage = FileImage(avatarFile);
               }
@@ -498,7 +503,11 @@ class _ProfileButton extends StatelessWidget {
               if (kIsWeb ||
                   avatarUrl.startsWith('http') ||
                   avatarUrl.startsWith('blob:')) {
-                avatarImage = NetworkImage(avatarUrl);
+                avatarImage = appNetworkImageProvider(
+                  avatarUrl,
+                  context: context,
+                  logicalWidth: 34,
+                );
               } else {
                 final f = File(avatarUrl);
                 if (f.existsSync()) {

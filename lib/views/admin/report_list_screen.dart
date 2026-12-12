@@ -5,6 +5,7 @@ import '../../models/ProductModel.dart';
 import '../../models/ReportModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../widgets/app_network_image.dart';
 import 'report_detail_popup.dart';
 import 'widgets/report_type_chip.dart';
 
@@ -248,8 +249,8 @@ class _Thumb extends StatelessWidget {
     final url = product.primaryImage;
     if (url == null || url.isEmpty) return _placeholder();
 
-    return Image.network(
-      url,
+    return AppNetworkImage(
+      url: url,
       fit: BoxFit.cover,
       loadingBuilder: (context, child, loadingProgress) {
         if (loadingProgress == null) return child;

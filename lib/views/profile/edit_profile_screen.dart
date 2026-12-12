@@ -11,6 +11,7 @@ import '../../models/UserModel.dart';
 import '../../repositories/cod_area_repository.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../widgets/app_network_image.dart';
 import '../widgets/app_toast.dart';
 
 /// Halaman Form Edit Profil Pengguna (MVC Architecture - View Layer).
@@ -451,7 +452,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     ImageProvider? imageProvider;
     if (_controller.avatarFile != null) {
       if (kIsWeb) {
-        imageProvider = NetworkImage(_controller.avatarFile!.path);
+        imageProvider = appNetworkImageProvider(
+          _controller.avatarFile!.path,
+          context: context,
+          logicalWidth: 108,
+        );
       } else {
         imageProvider = FileImage(_controller.avatarFile!);
       }
@@ -459,7 +464,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _controller.currentAvatarUrl!.isNotEmpty) {
       final path = _controller.currentAvatarUrl!;
       if (kIsWeb || path.startsWith('http') || path.startsWith('blob:')) {
-        imageProvider = NetworkImage(path);
+        imageProvider = appNetworkImageProvider(
+          path,
+          context: context,
+          logicalWidth: 108,
+        );
       } else {
         imageProvider = FileImage(File(path));
       }

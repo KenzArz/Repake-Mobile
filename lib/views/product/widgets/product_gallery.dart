@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/app_colors.dart';
+import '../../widgets/app_network_image.dart';
 
 /// Widget Galeri Foto Produk dengan 3 thumbnail vertikal melayang di sisi kiri.
 class ProductGallery extends StatelessWidget {
@@ -29,7 +30,11 @@ class ProductGallery extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         image: activeUrl.isNotEmpty
             ? DecorationImage(
-                image: NetworkImage(activeUrl),
+                image: appNetworkImageProvider(
+                  activeUrl,
+                  context: context,
+                  logicalWidth: MediaQuery.sizeOf(context).width,
+                )!,
                 fit: BoxFit.cover,
               )
             : null,
@@ -44,6 +49,11 @@ class ProductGallery extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: List.generate(images.length, (index) {
                 final isSelected = selectedIndex == index;
+                final thumbnail = appNetworkImageProvider(
+                  images[index],
+                  context: context,
+                  logicalWidth: 62,
+                );
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10.0),
                   child: GestureDetector(
@@ -67,10 +77,12 @@ class ProductGallery extends StatelessWidget {
                             offset: const Offset(0, 2),
                           ),
                         ],
-                        image: DecorationImage(
-                          image: NetworkImage(images[index]),
-                          fit: BoxFit.cover,
-                        ),
+                        image: thumbnail == null
+                            ? null
+                            : DecorationImage(
+                                image: thumbnail,
+                                fit: BoxFit.cover,
+                              ),
                       ),
                     ),
                   ),

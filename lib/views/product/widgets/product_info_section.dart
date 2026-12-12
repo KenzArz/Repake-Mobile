@@ -7,6 +7,7 @@ import '../../../models/ProductModel.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_text_styles.dart';
 import '../../profile/seller_profile.dart';
+import '../../widgets/app_network_image.dart';
 import '../../widgets/app_toast.dart';
 
 /// Bagian detail info produk: Seller Info, Judul, Harga, Tag status, Deskripsi,
@@ -550,7 +551,11 @@ class ProductInfoSection extends StatelessWidget {
                       radius: 19,
                       backgroundColor: AppColors.neutral200,
                       backgroundImage: product.sellerAvatarUrl != null
-                          ? NetworkImage(product.sellerAvatarUrl!)
+                          ? appNetworkImageProvider(
+                              product.sellerAvatarUrl,
+                              context: context,
+                              logicalWidth: 38,
+                            )
                           : null,
                       child: product.sellerAvatarUrl == null
                           ? const Icon(Icons.person,

@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../../../models/CategoryModel.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_text_styles.dart';
+import '../../widgets/app_network_image.dart';
 
 /// Baris kategori yang bisa di-scroll ke samping (lingkaran + label).
 ///
@@ -124,12 +125,14 @@ class _CategoryItem extends StatelessWidget {
       );
     }
 
-    return Image.network(
-      url,
+    return SizedBox(
       width: 32,
       height: 32,
-      fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) => _buildInitials(),
+      child: AppNetworkImage(
+        url: url,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => _buildInitials(),
+      ),
     );
   }
 }

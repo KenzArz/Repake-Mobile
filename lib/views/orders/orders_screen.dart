@@ -8,6 +8,7 @@ import '../../models/OrderModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../navigation/main_shell.dart';
+import '../widgets/app_network_image.dart';
 import '../widgets/app_toast.dart';
 
 /// Halaman daftar pesanan (Pembelian / Penjualan).
@@ -679,8 +680,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
       clipBehavior: Clip.antiAlias,
       child: (url == null || url.isEmpty)
           ? _thumbnailFallback()
-          : Image.network(
-              url,
+          : AppNetworkImage(
+              url: url,
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => _thumbnailFallback(),
             ),
@@ -1293,8 +1294,8 @@ class _CounterpartyAvatar extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: (imageUrl == null || imageUrl.isEmpty)
           ? fallback
-          : Image.network(
-              imageUrl,
+          : AppNetworkImage(
+              url: imageUrl,
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => fallback,
             ),

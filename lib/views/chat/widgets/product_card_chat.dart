@@ -4,6 +4,7 @@ import '../../../models/ChatModel.dart';
 import '../../../models/OfferModel.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_text_styles.dart';
+import '../../widgets/app_network_image.dart';
 
 /// Product card yang muncul di atas chat room saat ada offer aktif.
 /// Menampilkan info produk + status offer + tombol aksi (untuk penjual).
@@ -88,8 +89,8 @@ class ProductCardChat extends StatelessWidget {
                       color: AppColors.neutral200,
                       child: product.primaryImage != null &&
                               product.primaryImage!.isNotEmpty
-                          ? Image.network(
-                              product.primaryImage!,
+                          ? AppNetworkImage(
+                              url: product.primaryImage!,
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) => const Icon(
                                 Icons.image_outlined,

@@ -12,6 +12,7 @@ import '../../utils/navigation_helper.dart';
 import '../auth/login_popup.dart';
 import '../navigation/main_shell.dart';
 import '../navigation/top_appBar.dart';
+import '../widgets/app_network_image.dart';
 import 'chat_room_screen.dart';
 
 /// Filter untuk daftar chat (dipetakan ke query API).
@@ -551,12 +552,14 @@ class _Avatar extends StatelessWidget {
     if (url == null || url!.isEmpty) return fallback;
 
     return ClipOval(
-      child: Image.network(
-        url!,
+      child: SizedBox(
         width: size,
         height: size,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => fallback,
+        child: AppNetworkImage(
+          url: url!,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback,
+        ),
       ),
     );
   }

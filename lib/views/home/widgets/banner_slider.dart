@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../theme/app_colors.dart';
+import '../../widgets/app_network_image.dart';
 
 /// Slider banner dengan slide kiri/kanan yang mengintip.
 /// Kalau [imageUrls] kosong, ditampilkan 3 placeholder abu-abu.
@@ -30,10 +31,29 @@ class _BannerSliderState extends State<BannerSlider> {
   int get _count => widget.imageUrls.isEmpty ? 3 : widget.imageUrls.length;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.autoPlay && _count > 1) {
-      _timer = Timer.periodic(const Duration(seconds: 4), (_) => _next());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Jangan animasikan banner saat tab-nya tersembunyi (IndexedStack tetap
+    // membangun semua tab). Visibility.of ikut berubah saat tab diganti.
+    _syncTimer(Visibility.of(context));
+  }
+
+  @override
+  void didUpdateWidget(covariant BannerSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.autoPlay != widget.autoPlay ||
+        oldWidget.imageUrls.length != widget.imageUrls.length) {
+      _syncTimer(Visibility.of(context));
+    }
+  }
+
+  void _syncTimer(bool visible) {
+    final shouldRun = widget.autoPlay && visible && _count > 1;
+    if (shouldRun) {
+      _timer ??= Timer.periodic(const Duration(seconds: 4), (_) => _next());
+    } else {
+      _timer?.cancel();
+      _timer = null;
     }
   }
 
@@ -82,8 +102,8 @@ class _BannerSliderState extends State<BannerSlider> {
                               ),
                             ),
                           )
-                        : Image.network(
-                            widget.imageUrls[i],
+                        : AppNetworkImage(
+                            url: widget.imageUrls[i],
                             fit: BoxFit.cover,
                             loadingBuilder: (context, child, loadingProgress) {
                               if (loadingProgress == null) return child;

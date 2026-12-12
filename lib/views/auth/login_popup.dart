@@ -5,6 +5,7 @@ import '../../controllers/AuthController.dart';
 import '../../core/auth_config.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../widgets/app_network_image.dart';
 import '../widgets/app_toast.dart';
 
 /// Membuka Pop-up Modal "Masuk ke RePake" (Google Sign-In UNSIKA).
@@ -284,13 +285,16 @@ class _GoogleLogoG extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Image.network(
-      'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/512px-Google_%22G%22_logo.svg.png',
+    return SizedBox(
       width: size,
       height: size,
-      errorBuilder: (_, __, ___) => CustomPaint(
-        size: Size(size, size),
-        painter: _GooglePainter(),
+      child: AppNetworkImage(
+        url:
+            'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/512px-Google_%22G%22_logo.svg.png',
+        errorBuilder: (_, __, ___) => CustomPaint(
+          size: Size(size, size),
+          painter: _GooglePainter(),
+        ),
       ),
     );
   }

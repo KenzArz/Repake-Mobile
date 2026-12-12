@@ -4,6 +4,7 @@ import '../../models/CategoryModel.dart';
 import '../../models/DummyData.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../widgets/app_network_image.dart';
 import 'category_form_popup.dart';
 
 /// Tab "Kategori": tabel kategori dengan fitur CRUD
@@ -354,8 +355,8 @@ class _CategoryIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     if (iconUrl == null || iconUrl!.isEmpty) return _placeholder();
 
-    return Image.network(
-      iconUrl!,
+    return AppNetworkImage(
+      url: iconUrl!,
       fit: BoxFit.cover,
       loadingBuilder: (context, child, loadingProgress) {
         if (loadingProgress == null) return child;

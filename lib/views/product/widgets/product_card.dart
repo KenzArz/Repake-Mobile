@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../../models/ProductModel.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_text_styles.dart';
+import '../../widgets/app_network_image.dart';
 
 /// ---------------------------------------------------------------------------
 /// KARTU PRODUK UTAMA (ProductCard)
@@ -99,13 +100,21 @@ class _SellerRow extends StatelessWidget {
       if (kIsWeb ||
           product.sellerAvatarUrl!.startsWith('http') ||
           product.sellerAvatarUrl!.startsWith('blob:')) {
-        avatar = NetworkImage(product.sellerAvatarUrl!);
+        avatar = appNetworkImageProvider(
+          product.sellerAvatarUrl!,
+          context: context,
+          logicalWidth: 24,
+        );
       } else {
         final f = File(product.sellerAvatarUrl!);
         if (f.existsSync()) {
           avatar = FileImage(f);
         } else {
-          avatar = NetworkImage(product.sellerAvatarUrl!);
+          avatar = appNetworkImageProvider(
+            product.sellerAvatarUrl!,
+            context: context,
+            logicalWidth: 24,
+          );
         }
       }
     }
@@ -277,8 +286,8 @@ class _ProductImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (url == null || url!.isEmpty) return _placeholder();
-    return Image.network(
-      url!,
+    return AppNetworkImage(
+      url: url!,
       fit: BoxFit.cover,
       loadingBuilder: (context, child, loadingProgress) {
         if (loadingProgress == null) return child;

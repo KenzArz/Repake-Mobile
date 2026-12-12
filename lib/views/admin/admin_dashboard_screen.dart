@@ -7,6 +7,7 @@ import '../../controllers/ProfileController.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../profile/seller_profile.dart';
+import '../widgets/app_network_image.dart';
 import 'banner_manage_screen.dart';
 import 'category_manage_screen.dart';
 import 'report_list_screen.dart';
@@ -65,7 +66,11 @@ class AdminDashboardScreen extends StatelessWidget {
                         ImageProvider? avatarImage;
                         if (avatarFile != null) {
                           if (kIsWeb) {
-                            avatarImage = NetworkImage(avatarFile.path);
+                            avatarImage = appNetworkImageProvider(
+                              avatarFile.path,
+                              context: context,
+                              logicalWidth: 34,
+                            );
                           } else {
                             avatarImage = FileImage(avatarFile);
                           }
@@ -73,7 +78,11 @@ class AdminDashboardScreen extends StatelessWidget {
                           if (kIsWeb ||
                               avatarUrl.startsWith('http') ||
                               avatarUrl.startsWith('blob:')) {
-                            avatarImage = NetworkImage(avatarUrl);
+                            avatarImage = appNetworkImageProvider(
+                              avatarUrl,
+                              context: context,
+                              logicalWidth: 34,
+                            );
                           } else {
                             final f = File(avatarUrl);
                             if (f.existsSync()) {

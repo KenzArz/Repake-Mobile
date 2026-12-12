@@ -7,6 +7,7 @@ import '../../models/BannerModel.dart';
 import '../../models/DummyData.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../widgets/app_network_image.dart';
 
 /// Tab "Banner": admin mengatur banner slider di beranda.
 ///   - Tambah banner  : tombol "+ Tambah"
@@ -299,8 +300,8 @@ class _BannerImage extends StatelessWidget {
     if (p == null || p.isEmpty) return _placeholder();
 
     if (p.startsWith('http')) {
-      return Image.network(
-        p,
+      return AppNetworkImage(
+        url: p,
         fit: BoxFit.cover,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;

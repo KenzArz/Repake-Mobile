@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/ReportModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../widgets/app_network_image.dart';
 import 'widgets/report_type_chip.dart';
 
 /// Menampilkan detail report sebagai pop up dari bawah (bottom sheet).
@@ -93,8 +94,8 @@ class _ReportDetailSheet extends StatelessWidget {
                         child: const Icon(Icons.image_outlined,
                             size: 40, color: AppColors.neutral400),
                       )
-                    : Image.network(
-                        product.imageUrl!,
+                    : AppNetworkImage(
+                        url: product.imageUrl!,
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) =>
                             Container(color: AppColors.neutral200),

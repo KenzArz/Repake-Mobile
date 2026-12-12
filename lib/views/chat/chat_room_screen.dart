@@ -6,6 +6,7 @@ import '../../models/MessageModel.dart';
 import '../../models/OfferModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../widgets/app_network_image.dart';
 import '../widgets/app_toast.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/offer_action_sheet.dart';
@@ -566,12 +567,14 @@ class _HeaderAvatar extends StatelessWidget {
 
     final avatar = (url != null && url!.isNotEmpty)
         ? ClipOval(
-            child: Image.network(
-              url!,
+            child: SizedBox(
               width: 36,
               height: 36,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => fallback,
+              child: AppNetworkImage(
+                url: url!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => fallback,
+              ),
             ),
           )
         : fallback;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_text_styles.dart';
+import '../../widgets/app_network_image.dart';
 
 /// Bubble chat text biasa (bukan offer).
 ///
@@ -57,7 +58,7 @@ class ChatBubble extends StatelessWidget {
             builder: (context, constraints) {
               return Container(
                 constraints: BoxConstraints(
-                  maxWidth: MediaQuery.of(context).size.width * 0.75,
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.75,
                 ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -79,27 +80,29 @@ class ChatBubble extends StatelessWidget {
                     if (_hasImage) ...[
                       ClipRRect(
                         borderRadius: BorderRadius.circular(10),
-                        child: Image.network(
-                          imageUrls.first,
+                        child: SizedBox(
                           width: 200,
-                          fit: BoxFit.cover,
-                          loadingBuilder: (_, child, progress) {
-                            if (progress == null) return child;
-                            return const SizedBox(
-                              width: 200,
-                              height: 120,
-                              child: Center(
-                                child: SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                          child: AppNetworkImage(
+                            url: imageUrls.first,
+                            fit: BoxFit.cover,
+                            loadingBuilder: (_, child, progress) {
+                              if (progress == null) return child;
+                              return const SizedBox(
+                                width: 200,
+                                height: 120,
+                                child: Center(
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            );
-                          },
-                          errorBuilder: (_, __, ___) => _imageFallback(),
+                              );
+                            },
+                            errorBuilder: (_, __, ___) => _imageFallback(),
+                          ),
                         ),
                       ),
                       if (_hasText) const SizedBox(height: 6),

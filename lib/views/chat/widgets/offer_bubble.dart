@@ -225,7 +225,7 @@ class OfferBubble extends StatelessWidget {
             builder: (context, constraints) {
               return Container(
                 constraints: BoxConstraints(
-                  maxWidth: MediaQuery.of(context).size.width * 0.75,
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.75,
                 ),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(

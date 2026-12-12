@@ -430,150 +430,185 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
     return RefreshIndicator(
       onRefresh: () => c.refresh(),
-      child: ListView(
+      child: CustomScrollView(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-        children: [
-          // Judul hasil, mengikuti website: "N Pencarian untuk 'q'".
-          Text(
-            '${c.total} Pencarian'
-            '${c.query != null && c.query!.isNotEmpty ? " untuk '${c.query}'" : ''}',
-            style: AppTextStyles.h4().copyWith(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 14),
+        slivers: [
+          // Header statis: judul hasil + baris chip filter + chip aktif.
+          // Padding atas/kiri/kanan mengikuti padding ListView sebelumnya
+          // (16,16,16,96); bagian bawah ditutup oleh spacer di akhir.
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                // Judul hasil, mengikuti website: "N Pencarian untuk 'q'".
+                Text(
+                  '${c.total} Pencarian'
+                  '${c.query != null && c.query!.isNotEmpty ? " untuk '${c.query}'" : ''}',
+                  style:
+                      AppTextStyles.h4().copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 14),
 
-          // Baris chip filter.
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _FilterChipButton(
-                  label: 'Kategori',
-                  activeCount: c.categories.length,
-                  onTap: _pickCategories,
+                // Baris chip filter.
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _FilterChipButton(
+                        label: 'Kategori',
+                        activeCount: c.categories.length,
+                        onTap: _pickCategories,
+                      ),
+                      const SizedBox(width: 8),
+                      _FilterChipButton(
+                        label: 'Urutkan: ${_sortLabel(c.sort)}',
+                        onTap: _pickSort,
+                      ),
+                      const SizedBox(width: 8),
+                      _FilterChipButton(
+                        label: 'Kondisi',
+                        activeCount: c.conditions.length,
+                        onTap: _pickConditions,
+                      ),
+                      const SizedBox(width: 8),
+                      _FilterChipButton(
+                        label: _priceLabel(c),
+                        active: c.minPrice != null || c.maxPrice != null,
+                        onTap: _pickPrice,
+                      ),
+                      const SizedBox(width: 8),
+                      _FilterChipButton(
+                        label: c.city ?? 'Lokasi',
+                        active: c.city != null,
+                        onTap: _pickLocation,
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 8),
-                _FilterChipButton(
-                  label: 'Urutkan: ${_sortLabel(c.sort)}',
-                  onTap: _pickSort,
-                ),
-                const SizedBox(width: 8),
-                _FilterChipButton(
-                  label: 'Kondisi',
-                  activeCount: c.conditions.length,
-                  onTap: _pickConditions,
-                ),
-                const SizedBox(width: 8),
-                _FilterChipButton(
-                  label: _priceLabel(c),
-                  active: c.minPrice != null || c.maxPrice != null,
-                  onTap: _pickPrice,
-                ),
-                const SizedBox(width: 8),
-                _FilterChipButton(
-                  label: c.city ?? 'Lokasi',
-                  active: c.city != null,
-                  onTap: _pickLocation,
-                ),
-              ],
+
+                // Chip filter aktif yang bisa dihapus.
+                if (hasFilter) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final slug in c.categories)
+                        _ActiveChip(
+                          label: _categoryName(slug),
+                          onRemove: () => c.toggleCategory(slug),
+                        ),
+                      for (final condition in c.conditions)
+                        _ActiveChip(
+                          label: condition,
+                          onRemove: () => c.toggleCondition(condition),
+                        ),
+                      if (c.minPrice != null || c.maxPrice != null)
+                        _ActiveChip(
+                          label: _priceLabel(c),
+                          onRemove: () => c.setPriceRange(),
+                        ),
+                      if (c.city != null)
+                        _ActiveChip(
+                          label: c.city!,
+                          onRemove: () => c.setLocation(),
+                        ),
+                    ],
+                  ),
+                ],
+
+                const SizedBox(height: 14),
+              ]),
             ),
           ),
 
-          // Chip filter aktif yang bisa dihapus.
-          if (hasFilter) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final slug in c.categories)
-                  _ActiveChip(
-                    label: _categoryName(slug),
-                    onRemove: () => c.toggleCategory(slug),
-                  ),
-                for (final condition in c.conditions)
-                  _ActiveChip(
-                    label: condition,
-                    onRemove: () => c.toggleCondition(condition),
-                  ),
-                if (c.minPrice != null || c.maxPrice != null)
-                  _ActiveChip(
-                    label: _priceLabel(c),
-                    onRemove: () => c.setPriceRange(),
-                  ),
-                if (c.city != null)
-                  _ActiveChip(
-                    label: c.city!,
-                    onRemove: () => c.setLocation(),
-                  ),
-              ],
-            ),
-          ],
-
-          const SizedBox(height: 14),
-
+          // Daftar produk: satu baris sliver = dua produk, dibangun on demand.
           if (c.items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Center(
-                child: Text(
-                  'Tidak ada produk yang cocok.',
-                  style: AppTextStyles.body(),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 48),
+                  child: Center(
+                    child: Text(
+                      'Tidak ada produk yang cocok.',
+                      style: AppTextStyles.body(),
+                    ),
+                  ),
                 ),
               ),
             )
           else
-            for (int i = 0; i < c.items.length; i += 2) ...[
-              if (i > 0) const SizedBox(height: 12),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: ProductCard(
-                        product: c.items[i],
-                        onTap: () => NavigationHelper.toProductDetail(
-                          context,
-                          c.items[i],
-                        ),
-                        onFavoriteTap: () => _toggleFavorite(c.items[i]),
-                        onMoreTap: () => showProductOptionsSheet(
-                          context,
-                          c.items[i],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: (i + 1 < c.items.length)
-                          ? ProductCard(
-                              product: c.items[i + 1],
-                              onTap: () => NavigationHelper.toProductDetail(
-                                context,
-                                c.items[i + 1],
-                              ),
-                              onFavoriteTap: () =>
-                                  _toggleFavorite(c.items[i + 1]),
-                              onMoreTap: () => showProductOptionsSheet(
-                                context,
-                                c.items[i + 1],
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, rowIndex) => Padding(
+                    padding: EdgeInsets.only(top: rowIndex == 0 ? 0 : 12),
+                    child: _buildProductRow(c, rowIndex * 2),
+                  ),
+                  childCount: (c.items.length + 1) ~/ 2,
                 ),
               ),
-            ],
+            ),
 
           // Indikator infinite scroll.
-          if (c.status == ListStatus.loadingMore) ...[
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
+          if (c.status == ListStatus.loadingMore)
+            const SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              ),
             ),
-          ],
+
+          // Spacer bawah, menggantikan padding bawah ListView (96).
+          const SliverToBoxAdapter(child: SizedBox(height: 96)),
+        ],
+      ),
+    );
+  }
+
+  /// Satu baris dua kolom produk yang dimulai dari indeks [i].
+  Widget _buildProductRow(ProductListController c, int i) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ProductCard(
+              product: c.items[i],
+              onTap: () => NavigationHelper.toProductDetail(
+                context,
+                c.items[i],
+              ),
+              onFavoriteTap: () => _toggleFavorite(c.items[i]),
+              onMoreTap: () => showProductOptionsSheet(
+                context,
+                c.items[i],
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: (i + 1 < c.items.length)
+                ? ProductCard(
+                    product: c.items[i + 1],
+                    onTap: () => NavigationHelper.toProductDetail(
+                      context,
+                      c.items[i + 1],
+                    ),
+                    onFavoriteTap: () => _toggleFavorite(c.items[i + 1]),
+                    onMoreTap: () => showProductOptionsSheet(
+                      context,
+                      c.items[i + 1],
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
         ],
       ),
     );
