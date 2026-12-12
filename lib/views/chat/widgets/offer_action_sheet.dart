@@ -211,8 +211,8 @@ class _OfferActionSheetState extends State<OfferActionSheet> {
                     if (price == null || price <= 0) {
                       return 'Harga harus diisi dengan angka valid';
                     }
-                    if (price >= product.price && product.price > 0) {
-                      return 'Harga tawaran harus lebih kecil dari harga awal';
+                    if (price > product.price && product.price > 0) {
+                      return 'Harga tawaran tidak boleh melebihi harga awal';
                     }
                     return null;
                   },

@@ -257,6 +257,27 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       return;
     }
 
+    final product = _controller.product;
+    if (product.status.toLowerCase() != 'dijual') {
+      _showSnack('Produk ini sudah tidak dijual.', type: AppToastType.warning);
+      return;
+    }
+    final me = ProfileController.instance.currentUser.id;
+    if (me.isNotEmpty && product.sellerId == me) {
+      _showSnack(
+        'Tidak bisa menawar produk sendiri.',
+        type: AppToastType.warning,
+      );
+      return;
+    }
+    if (product.price > 0 && amount > product.price) {
+      _showSnack(
+        'Harga tawaran tidak boleh melebihi harga awal.',
+        type: AppToastType.warning,
+      );
+      return;
+    }
+
     _startChatWith(offerAmount: amount);
   }
 

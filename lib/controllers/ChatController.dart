@@ -148,6 +148,34 @@ class ChatController extends ChangeNotifier {
     return null;
   }
 
+  /// Apakah pengguna saat ini boleh mengirim tawaran.
+  ///
+  /// Mengikuti aturan website (`chat/show.blade.php`): hanya pembeli, produk
+  /// masih `dijual`, dan belum ada order yang `disepakati`. Server menolak
+  /// permintaan di luar kondisi ini, jadi tombolnya disembunyikan agar tidak
+  /// berakhir dengan error 403/409.
+  bool get canOffer => offerBlockedReason == null;
+
+  /// Alasan tawaran tidak boleh dikirim, atau `null` bila diizinkan.
+  String? get offerBlockedReason {
+    final conv = _conversation;
+    final me = _currentUserId;
+    if (conv == null || me == null || me.isEmpty) {
+      return 'Muat ulang percakapan sebelum menawar.';
+    }
+    if (conv.buyerId != me) {
+      return 'Hanya pembeli yang bisa mengirim tawaran.';
+    }
+    if (conv.product.id.isEmpty ||
+        conv.product.status.toLowerCase() != 'dijual') {
+      return 'Produk ini sudah tidak dijual.';
+    }
+    if (_order?['status']?.toString() == 'disepakati') {
+      return 'Tawaran sudah disepakati. Selesaikan transaksi terlebih dahulu.';
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------------------
   // LIST
   // ---------------------------------------------------------------------------

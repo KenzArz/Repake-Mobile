@@ -36,6 +36,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
 
+  final _attachButtonKey = GlobalKey();
+  final _attachMenuController = OverlayPortalController();
   bool _showAttachMenu = false;
   int _lastMessageCount = -1;
 
@@ -163,17 +165,112 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   void _toggleAttachMenu() {
-    setState(() => _showAttachMenu = !_showAttachMenu);
+    if (_showAttachMenu) {
+      _closeAttachMenu();
+      return;
+    }
+    setState(() => _showAttachMenu = true);
+    _attachMenuController.show();
+  }
+
+  void _closeAttachMenu() {
+    if (!_showAttachMenu) return;
+    _attachMenuController.hide();
+    if (mounted) setState(() => _showAttachMenu = false);
   }
 
   void _onAttachImage() {
-    setState(() => _showAttachMenu = false);
+    _closeAttachMenu();
     _showSnack('Kirim gambar belum tersedia.');
   }
 
   void _onAttachOffer() {
-    setState(() => _showAttachMenu = false);
+    _closeAttachMenu();
+    final reason = _controller.offerBlockedReason;
+    if (reason != null) {
+      _showSnack(reason, type: AppToastType.warning);
+      return;
+    }
     _showOfferSheet();
+  }
+
+  /// Menu lampiran dirender lewat overlay agar bisa menerima sentuhan.
+  ///
+  /// Sebelumnya menu hanya digambar di luar batas `Stack` input sehingga
+  /// terlihat tetapi tidak bisa ditekan (Stack menolak hit test di luar
+  /// ukurannya).
+  Widget _buildAttachMenuOverlay(BuildContext overlayContext) {
+    final buttonBox =
+        _attachButtonKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlay = Overlay.of(overlayContext);
+    final overlayBox = overlay.context.findRenderObject() as RenderBox?;
+    if (buttonBox == null || overlayBox == null || !buttonBox.hasSize) {
+      return const SizedBox.shrink();
+    }
+
+    final buttonTopLeft =
+        buttonBox.localToGlobal(Offset.zero, ancestor: overlayBox);
+    final bottom = overlayBox.size.height - buttonTopLeft.dy + 8;
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _closeAttachMenu,
+          ),
+        ),
+        Positioned(
+          left: 16,
+          bottom: bottom,
+          child: _buildAttachMenuCard(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAttachMenuCard() {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceElevated,
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.neutral900.withValues(alpha: 0.15),
+            blurRadius: 12,
+            spreadRadius: 2,
+            offset: const Offset(0, 4),
+          ),
+          BoxShadow(
+            color: AppColors.neutral900.withValues(alpha: 0.08),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _AttachOption(
+            icon: Icons.image_outlined,
+            label: 'Gambar',
+            color: AppColors.lime700,
+            onTap: _onAttachImage,
+          ),
+          if (_controller.canOffer) ...[
+            const SizedBox(height: 4),
+            _AttachOption(
+              icon: Icons.attach_money,
+              label: 'Tawar',
+              color: AppColors.warningBase,
+              onTap: _onAttachOffer,
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -395,148 +492,100 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final canSend =
         _messageController.text.trim().isNotEmpty && !_controller.isSending;
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        // Input bar container
-        Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surfaceElevated,
-            border: Border(top: BorderSide(color: AppColors.borderDefault)),
-          ),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  // Attach button
-                  IconButton(
-                    onPressed: _toggleAttachMenu,
-                    icon: Icon(
-                      _showAttachMenu ? Icons.close : Icons.attach_file_rounded,
-                      color: AppColors.textPrimary,
-                    ),
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.surfaceElevated,
+        border: Border(top: BorderSide(color: AppColors.borderDefault)),
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              // Attach button
+              OverlayPortal(
+                controller: _attachMenuController,
+                overlayChildBuilder: _buildAttachMenuOverlay,
+                child: IconButton(
+                  key: _attachButtonKey,
+                  onPressed: _toggleAttachMenu,
+                  icon: Icon(
+                    _showAttachMenu ? Icons.close : Icons.attach_file_rounded,
+                    color: AppColors.textPrimary,
                   ),
-
-                  // Text input
-                  Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      maxLines: null,
-                      textCapitalization: TextCapitalization.sentences,
-                      style: AppTextStyles.body(),
-                      onSubmitted: (_) {
-                        if (canSend) _sendText();
-                      },
-                      decoration: InputDecoration(
-                        isDense: true,
-                        filled: true,
-                        fillColor: AppColors.surfaceElevated,
-                        hintText: 'Ketik di sini...',
-                        hintStyle: AppTextStyles.body()
-                            .copyWith(color: AppColors.textMuted),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: const BorderSide(
-                            color: AppColors.borderDefault,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: const BorderSide(
-                            color: AppColors.charcoal,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Send button
-                  IconButton(
-                    onPressed: canSend ? _sendText : null,
-                    icon: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color:
-                            canSend ? AppColors.lime500 : AppColors.neutral300,
-                        shape: BoxShape.circle,
-                      ),
-                      child: _controller.isSending
-                          ? const Padding(
-                              padding: EdgeInsets.all(11),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.neutral600,
-                              ),
-                            )
-                          : Icon(
-                              Icons.send_rounded,
-                              size: 20,
-                              color: canSend
-                                  ? AppColors.charcoal
-                                  : AppColors.neutral500,
-                            ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+
+              // Text input
+              Expanded(
+                child: TextField(
+                  controller: _messageController,
+                  maxLines: null,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: AppTextStyles.body(),
+                  onSubmitted: (_) {
+                    if (canSend) _sendText();
+                  },
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: true,
+                    fillColor: AppColors.surfaceElevated,
+                    hintText: 'Ketik di sini...',
+                    hintStyle: AppTextStyles.body()
+                        .copyWith(color: AppColors.textMuted),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      borderSide: const BorderSide(
+                        color: AppColors.borderDefault,
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      borderSide: const BorderSide(
+                        color: AppColors.charcoal,
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Send button
+              IconButton(
+                onPressed: canSend ? _sendText : null,
+                icon: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: canSend ? AppColors.lime500 : AppColors.neutral300,
+                    shape: BoxShape.circle,
+                  ),
+                  child: _controller.isSending
+                      ? const Padding(
+                          padding: EdgeInsets.all(11),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.neutral600,
+                          ),
+                        )
+                      : Icon(
+                          Icons.send_rounded,
+                          size: 20,
+                          color: canSend
+                              ? AppColors.charcoal
+                              : AppColors.neutral500,
+                        ),
+                ),
+              ),
+            ],
           ),
         ),
-
-        // Attach menu popup - positioned above attach button
-        if (_showAttachMenu)
-          Positioned(
-            left: 16,
-            bottom: 70,
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(8),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.neutral900.withValues(alpha: 0.15),
-                    blurRadius: 12,
-                    spreadRadius: 2,
-                    offset: const Offset(0, 4),
-                  ),
-                  BoxShadow(
-                    color: AppColors.neutral900.withValues(alpha: 0.08),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _AttachOption(
-                    icon: Icons.image_outlined,
-                    label: 'Gambar',
-                    color: AppColors.lime700,
-                    onTap: _onAttachImage,
-                  ),
-                  const SizedBox(height: 4),
-                  _AttachOption(
-                    icon: Icons.attach_money,
-                    label: 'Tawar',
-                    color: AppColors.warningBase,
-                    onTap: _onAttachOffer,
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
+      ),
     );
   }
 }
