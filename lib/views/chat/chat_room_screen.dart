@@ -12,6 +12,7 @@ import '../../theme/app_text_styles.dart';
 import '../widgets/app_network_image.dart';
 import '../widgets/app_toast.dart';
 import 'widgets/chat_bubble.dart';
+import 'widgets/chat_image_editor_page.dart';
 import 'widgets/offer_action_sheet.dart';
 import 'widgets/offer_bubble.dart';
 import 'widgets/product_card_chat.dart';
@@ -44,6 +45,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final _attachMenuController = OverlayPortalController();
   bool _showAttachMenu = false;
   bool _pickingImage = false;
+  final List<_PendingChatImage> _pendingImages = [];
   int _lastMessageCount = -1;
 
   @override
@@ -242,21 +244,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       }
       if (picked.isEmpty || !mounted) return;
 
-      final problem = await _validateChatImages(picked);
-      if (problem != null) {
-        if (mounted) _showSnack(problem, type: AppToastType.warning);
-        return;
-      }
-
-      // Teks yang sedang diketik dipakai sebagai caption, seperti website.
-      final caption = _messageController.text.trim();
-      final ok = await _handleAction(
-        _controller.sendImages(
-          [for (final file in picked) file.path],
-          caption: caption,
-        ),
-      );
-      if (ok && mounted) _messageController.clear();
+      // Foto ditahan dulu sebagai lampiran supaya bisa diedit/dihapus,
+      // sama seperti alur website. Pengiriman terjadi saat tombol kirim ditekan.
+      await _stageChatImages(picked);
     } catch (_) {
       if (mounted) {
         _showSnack('Gagal mengambil gambar. Coba lagi.',
@@ -267,24 +257,122 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  /// Validasi yang sama dengan `StoreMessageRequest` di server.
-  Future<String?> _validateChatImages(List<XFile> files) async {
-    if (files.length > 20) {
-      return 'Maksimal 20 foto sekali kirim.';
+  /// Tambahkan foto ke daftar lampiran dengan batas yang sama seperti server:
+  /// 20 foto, 8 MB per foto, dan total 25 MB.
+  Future<void> _stageChatImages(List<XFile> files) async {
+    if (files.isEmpty) return;
+
+    final remaining = 20 - _pendingImages.length;
+    if (remaining <= 0) {
+      _showSnack('Maksimal 20 foto sekali kirim.', type: AppToastType.warning);
+      return;
     }
 
     var total = 0;
-    for (final file in files) {
-      final length = await File(file.path).length();
-      if (length > 8 * 1024 * 1024) {
-        return 'Setiap foto maksimal 8 MB.';
+    for (final item in _pendingImages) {
+      try {
+        total += await File(item.path).length();
+      } catch (_) {
+        // File sementara sudah hilang; biarkan validasi ukuran dilewati.
       }
+    }
+
+    final accepted = <_PendingChatImage>[];
+    var skipped = 0;
+
+    for (final file in files.take(remaining)) {
+      if (_pendingImages.any((e) => e.path == file.path) ||
+          accepted.any((e) => e.path == file.path)) {
+        skipped++;
+        continue;
+      }
+
+      final length = await File(file.path).length();
+      if (length > 8 * 1024 * 1024 || total + length > 25 * 1024 * 1024) {
+        skipped++;
+        continue;
+      }
+
       total += length;
+      accepted.add(_PendingChatImage(path: file.path, name: file.name));
     }
-    if (total > 25 * 1024 * 1024) {
-      return 'Total ukuran foto maksimal 25 MB. Coba pilih lebih sedikit.';
+
+    if (accepted.isEmpty) {
+      _showSnack(
+        files.length > remaining
+            ? 'Maksimal 20 foto sekali kirim.'
+            : 'Total ukuran foto melebihi 25 MB. Coba pilih lebih sedikit.',
+        type: AppToastType.warning,
+      );
+      return;
     }
-    return null;
+
+    setState(() => _pendingImages.addAll(accepted));
+
+    if (skipped > 0 || files.length > remaining) {
+      _showSnack(
+        'Sebagian foto tidak ikut karena batas jumlah atau ukuran.',
+        type: AppToastType.warning,
+      );
+    }
+  }
+
+  void _removePendingImage(int index) {
+    if (index < 0 || index >= _pendingImages.length) return;
+    setState(() => _pendingImages.removeAt(index));
+  }
+
+  Future<void> _editPendingImage(int index) async {
+    if (index < 0 || index >= _pendingImages.length) return;
+    final item = _pendingImages[index];
+
+    if (item.path.toLowerCase().endsWith('.gif')) {
+      _showSnack(
+        'GIF tidak bisa diedit. Kirim apa adanya atau pilih foto biasa.',
+        type: AppToastType.warning,
+      );
+      return;
+    }
+
+    final result = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => ChatImageEditorPage(
+          sourcePath: item.path,
+          fileName: item.name,
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+
+    setState(() {
+      _pendingImages[index] = _PendingChatImage(
+        path: result,
+        name: item.name,
+      );
+    });
+  }
+
+  /// Kirim teks saja, atau lampiran foto dengan teks kolom input sebagai
+  /// caption. Ini menggantikan `_sendText` sebagai aksi tombol kirim.
+  Future<void> _sendCurrent() async {
+    if (_controller.isSending || _pickingImage) return;
+
+    final text = _messageController.text.trim();
+    if (_pendingImages.isEmpty) {
+      await _sendText();
+      return;
+    }
+
+    final ok = await _handleAction(
+      _controller.sendImages(
+        [for (final item in _pendingImages) item.path],
+        caption: text,
+      ),
+    );
+    if (!ok || !mounted) return;
+
+    setState(() => _pendingImages.clear());
+    _messageController.clear();
   }
 
   void _onAttachOffer() {
@@ -591,9 +679,111 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
+  Widget _buildPendingStrip() {
+    return SizedBox(
+      height: 66,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _pendingImages.length + 1,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          if (index == _pendingImages.length) {
+            return InkWell(
+              onTap: _pickingImage ? null : _onAttachImage,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                width: 66,
+                height: 66,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.borderDefault),
+                  color: AppColors.neutral100,
+                ),
+                child: const Icon(
+                  Icons.add_photo_alternate_outlined,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            );
+          }
+
+          final item = _pendingImages[index];
+          return SizedBox(
+            width: 66,
+            height: 66,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    onTap: () => _editPendingImage(index),
+                    child: Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.borderDefault),
+                        color: AppColors.neutral100,
+                      ),
+                      child: Image.file(
+                        File(item.path),
+                        fit: BoxFit.cover,
+                        cacheWidth: 200,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.broken_image_outlined,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 2,
+                  right: 2,
+                  child: GestureDetector(
+                    onTap: () => _removePendingImage(index),
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.close,
+                        size: 14,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 2,
+                  right: 2,
+                  child: Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: AppColors.charcoal.withValues(alpha: 0.8),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.edit,
+                      size: 12,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildInputArea() {
+    final hasText = _messageController.text.trim().isNotEmpty;
     final canSend =
-        _messageController.text.trim().isNotEmpty && !_controller.isSending;
+        (hasText || _pendingImages.isNotEmpty) && !_controller.isSending;
 
     return Container(
       decoration: const BoxDecoration(
@@ -603,87 +793,101 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              // Attach button
-              OverlayPortal(
-                controller: _attachMenuController,
-                overlayChildBuilder: _buildAttachMenuOverlay,
-                child: IconButton(
-                  key: _attachButtonKey,
-                  onPressed: _toggleAttachMenu,
-                  icon: Icon(
-                    _showAttachMenu ? Icons.close : Icons.attach_file_rounded,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-
-              // Text input
-              Expanded(
-                child: TextField(
-                  controller: _messageController,
-                  maxLines: null,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: AppTextStyles.body(),
-                  onSubmitted: (_) {
-                    if (canSend) _sendText();
-                  },
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: AppColors.surfaceElevated,
-                    hintText: 'Ketik di sini...',
-                    hintStyle: AppTextStyles.body()
-                        .copyWith(color: AppColors.textMuted),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(
-                        color: AppColors.borderDefault,
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(
-                        color: AppColors.charcoal,
-                        width: 1.5,
+              if (_pendingImages.isNotEmpty) ...[
+                _buildPendingStrip(),
+                const SizedBox(height: 8),
+              ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  // Attach button
+                  OverlayPortal(
+                    controller: _attachMenuController,
+                    overlayChildBuilder: _buildAttachMenuOverlay,
+                    child: IconButton(
+                      key: _attachButtonKey,
+                      onPressed: _toggleAttachMenu,
+                      icon: Icon(
+                        _showAttachMenu
+                            ? Icons.close
+                            : Icons.attach_file_rounded,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                   ),
-                ),
-              ),
 
-              // Send button
-              IconButton(
-                onPressed: canSend ? _sendText : null,
-                icon: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: canSend ? AppColors.lime500 : AppColors.neutral300,
-                    shape: BoxShape.circle,
-                  ),
-                  child: _controller.isSending
-                      ? const Padding(
-                          padding: EdgeInsets.all(11),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.neutral600,
-                          ),
-                        )
-                      : Icon(
-                          Icons.send_rounded,
-                          size: 20,
-                          color: canSend
-                              ? AppColors.charcoal
-                              : AppColors.neutral500,
+                  // Text input
+                  Expanded(
+                    child: TextField(
+                      controller: _messageController,
+                      maxLines: null,
+                      textCapitalization: TextCapitalization.sentences,
+                      style: AppTextStyles.body(),
+                      onSubmitted: (_) {
+                        if (canSend) _sendCurrent();
+                      },
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: true,
+                        fillColor: AppColors.surfaceElevated,
+                        hintText: _pendingImages.isEmpty
+                            ? 'Ketik di sini...'
+                            : 'Tambah keterangan...',
+                        hintStyle: AppTextStyles.body()
+                            .copyWith(color: AppColors.textMuted),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
                         ),
-                ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: const BorderSide(
+                            color: AppColors.borderDefault,
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: const BorderSide(
+                            color: AppColors.charcoal,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Send button
+                  IconButton(
+                    onPressed: canSend ? _sendCurrent : null,
+                    icon: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color:
+                            canSend ? AppColors.lime500 : AppColors.neutral300,
+                        shape: BoxShape.circle,
+                      ),
+                      child: _controller.isSending
+                          ? const Padding(
+                              padding: EdgeInsets.all(11),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.neutral600,
+                              ),
+                            )
+                          : Icon(
+                              Icons.send_rounded,
+                              size: 20,
+                              color: canSend
+                                  ? AppColors.charcoal
+                                  : AppColors.neutral500,
+                            ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -877,4 +1081,15 @@ class _AttachOption extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Foto yang sudah dipilih tetapi belum dikirim.
+///
+/// Ditahan di composer agar pengguna bisa mengedit (crop/blur/spidol) atau
+/// menghapusnya sebelum menekan tombol kirim, seperti alur website.
+class _PendingChatImage {
+  const _PendingChatImage({required this.path, required this.name});
+
+  final String path;
+  final String name;
 }
