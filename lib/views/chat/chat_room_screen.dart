@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../controllers/ChatController.dart';
 import '../../models/ChatModel.dart';
@@ -36,9 +39,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
 
+  final _imagePicker = ImagePicker();
   final _attachButtonKey = GlobalKey();
   final _attachMenuController = OverlayPortalController();
   bool _showAttachMenu = false;
+  bool _pickingImage = false;
   int _lastMessageCount = -1;
 
   @override
@@ -102,15 +107,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  Future<void> _handleAction(Future<bool> action) async {
+  Future<bool> _handleAction(Future<bool> action) async {
     final ok = await action;
-    if (!mounted) return;
+    if (!mounted) return ok;
     if (!ok) {
       _showSnack(
         _controller.roomError ?? 'Gagal memproses permintaan.',
         type: AppToastType.error,
       );
     }
+    return ok;
   }
 
   Future<void> _showOfferSheet({int? initialAmount, String? messageId}) async {
@@ -165,6 +171,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   void _toggleAttachMenu() {
+    if (_pickingImage || _controller.isSending) return;
     if (_showAttachMenu) {
       _closeAttachMenu();
       return;
@@ -179,9 +186,105 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (mounted) setState(() => _showAttachMenu = false);
   }
 
-  void _onAttachImage() {
+  Future<void> _onAttachImage() async {
     _closeAttachMenu();
-    _showSnack('Kirim gambar belum tersedia.');
+    if (_pickingImage || _controller.isSending) return;
+
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: AppColors.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.photo_library_outlined,
+                color: AppColors.lime700,
+              ),
+              title: const Text('Pilih dari galeri'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.photo_camera_outlined,
+                color: AppColors.lime700,
+              ),
+              title: const Text('Ambil foto'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    setState(() => _pickingImage = true);
+    try {
+      final List<XFile> picked;
+      if (source == ImageSource.camera) {
+        final shot = await _imagePicker.pickImage(
+          source: ImageSource.camera,
+          imageQuality: 85,
+          maxWidth: 1920,
+          maxHeight: 1920,
+        );
+        picked = shot == null ? const [] : [shot];
+      } else {
+        picked = await _imagePicker.pickMultiImage(
+          imageQuality: 85,
+          maxWidth: 1920,
+          maxHeight: 1920,
+        );
+      }
+      if (picked.isEmpty || !mounted) return;
+
+      final problem = await _validateChatImages(picked);
+      if (problem != null) {
+        if (mounted) _showSnack(problem, type: AppToastType.warning);
+        return;
+      }
+
+      // Teks yang sedang diketik dipakai sebagai caption, seperti website.
+      final caption = _messageController.text.trim();
+      final ok = await _handleAction(
+        _controller.sendImages(
+          [for (final file in picked) file.path],
+          caption: caption,
+        ),
+      );
+      if (ok && mounted) _messageController.clear();
+    } catch (_) {
+      if (mounted) {
+        _showSnack('Gagal mengambil gambar. Coba lagi.',
+            type: AppToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _pickingImage = false);
+    }
+  }
+
+  /// Validasi yang sama dengan `StoreMessageRequest` di server.
+  Future<String?> _validateChatImages(List<XFile> files) async {
+    if (files.length > 20) {
+      return 'Maksimal 20 foto sekali kirim.';
+    }
+
+    var total = 0;
+    for (final file in files) {
+      final length = await File(file.path).length();
+      if (length > 8 * 1024 * 1024) {
+        return 'Setiap foto maksimal 8 MB.';
+      }
+      total += length;
+    }
+    if (total > 25 * 1024 * 1024) {
+      return 'Total ukuran foto maksimal 25 MB. Coba pilih lebih sedikit.';
+    }
+    return null;
   }
 
   void _onAttachOffer() {

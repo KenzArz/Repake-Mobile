@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>RePake memerlukan kamera untuk mengambil foto yang akan dikirim di chat.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>RePake memerlukan akses galeri untuk memilih foto yang akan dikirim di chat.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

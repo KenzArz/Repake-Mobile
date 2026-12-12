@@ -318,6 +318,26 @@ class ChatController extends ChangeNotifier {
         ));
   }
 
+  /// Kirim satu atau beberapa gambar, dengan teks kolom input sebagai
+  /// caption (opsional).
+  ///
+  /// Server menyimpan gambar sebagai pesan bertipe `text` dengan `images[]`;
+  /// `MessageResource` mengembalikan `image_urls` sehingga mobile
+  /// menampilkannya sebagai bubble gambar.
+  Future<bool> sendImages(List<String> paths, {String? caption}) async {
+    final id = _conversation?.id;
+    if (id == null || id.isEmpty || paths.isEmpty) return false;
+
+    final text = caption?.trim() ?? '';
+    return _send(() => _repository.sendMessage(
+          id,
+          type: 'text',
+          body: text.isEmpty ? null : text,
+          imagePaths: paths,
+          clientId: _clientId(),
+        ));
+  }
+
   /// Kirim penawaran harga.
   Future<bool> sendOffer(int amount) async {
     final id = _conversation?.id;
