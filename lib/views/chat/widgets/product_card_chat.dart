@@ -121,16 +121,19 @@ class ProductCardChat extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          product.priceLabel,
-                          style: AppTextStyles.caption().copyWith(
-                            color: AppColors.textSecondary,
-                            decoration: status == OfferStatus.accepted
-                                ? TextDecoration.lineThrough
-                                : null,
+                        // Produk yang sudah dihapus tidak punya harga (Rp 0).
+                        if (product.price > 0) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            product.priceLabel,
+                            style: AppTextStyles.caption().copyWith(
+                              color: AppColors.textSecondary,
+                              decoration: status == OfferStatus.accepted
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

@@ -5,6 +5,7 @@ import '../../controllers/AuthController.dart';
 import '../../controllers/ChatController.dart';
 import '../../controllers/ProfileController.dart';
 import '../../models/ChatModel.dart';
+import '../../models/OfferModel.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/navigation_helper.dart';
@@ -141,6 +142,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
             // Filter dropdown
             _FilterDropdown(
               selectedFilter: _selectedFilter,
+              unreadTotal: _controller.conversations
+                  .fold(0, (sum, chat) => sum + chat.unreadCount),
               onChanged: _onFilterChanged,
             ),
 
@@ -186,54 +189,59 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 SizedBox(
                   height: 320,
                   child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.chat_bubble_outline,
-                          size: 48,
-                          color: AppColors.neutral400,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          AuthController.instance.isGuest
-                              ? 'Masuk untuk mulai chat'
-                              : 'Belum ada chat',
-                          style: AppTextStyles.h5()
-                              .copyWith(color: AppColors.textMuted),
-                        ),
-                        if (AuthController.instance.isGuest) ...[
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.lime,
-                              foregroundColor: AppColors.charcoal,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            AuthController.instance.isGuest
+                                ? 'Masuk untuk mulai chat'
+                                : 'Belum Ada Percakapan',
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.label().copyWith(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
                             ),
-                            onPressed: () => showLoginPopup(
-                              context,
-                              onSuccess: () => _controller.loadList(
-                                filter: _selectedFilter.apiValue,
-                              ),
-                            ),
-                            child: const Text('Masuk ke RePake'),
                           ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Mulai chat dari halaman detail barang.',
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.body().copyWith(
+                              fontSize: 13,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          if (AuthController.instance.isGuest) ...[
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.lime,
+                                foregroundColor: AppColors.charcoal,
+                              ),
+                              onPressed: () => showLoginPopup(
+                                context,
+                                onSuccess: () => _controller.loadList(
+                                  filter: _selectedFilter.apiValue,
+                                ),
+                              ),
+                              child: const Text('Masuk ke RePake'),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ],
             )
-          : ListView.separated(
+          : ListView.builder(
               controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 80),
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 80),
               itemCount: chats.length,
-              separatorBuilder: (_, __) => const Divider(
-                height: 1,
-                indent: 76,
-                color: AppColors.borderDefault,
-              ),
               itemBuilder: (context, i) {
                 final chat = chats[i];
                 return _ChatListTile(
@@ -251,10 +259,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
 class _FilterDropdown extends StatelessWidget {
   const _FilterDropdown({
     required this.selectedFilter,
+    required this.unreadTotal,
     required this.onChanged,
   });
 
   final ChatFilter selectedFilter;
+
+  /// Jumlah pesan belum dibaca seluruh percakapan (badge di samping judul).
+  final int unreadTotal;
   final ValueChanged<ChatFilter> onChanged;
 
   @override
@@ -274,16 +286,39 @@ class _FilterDropdown extends StatelessWidget {
               for (final filter in ChatFilter.values)
                 PopupMenuItem(
                   value: filter,
-                  child: Text(filter.label, style: AppTextStyles.body()),
+                  child: Text(
+                    filter.label,
+                    style: AppTextStyles.label().copyWith(
+                      fontSize: 15,
+                      fontWeight: filter == selectedFilter
+                          ? FontWeight.w700
+                          : FontWeight.w400,
+                      color: filter == selectedFilter
+                          ? AppColors.textPrimary
+                          : AppColors.neutral700,
+                    ),
+                  ),
                 ),
             ],
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(selectedFilter.label, style: AppTextStyles.h5()),
+                // Web: text-[20px] font-extrabold dengan chevron 16.
+                Text(
+                  selectedFilter.label,
+                  style: AppTextStyles.h5().copyWith(
+                    fontSize: 20,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
                 const SizedBox(width: 4),
+                if (unreadTotal > 0) ...[
+                  _UnreadBadge(count: unreadTotal),
+                  const SizedBox(width: 4),
+                ],
                 const Icon(Icons.arrow_drop_down,
-                    size: 24, color: AppColors.textPrimary),
+                    size: 20, color: AppColors.textPrimary),
               ],
             ),
           ),
@@ -293,7 +328,9 @@ class _FilterDropdown extends StatelessWidget {
   }
 }
 
-/// Satu item chat di list.
+/// Satu item chat di list, mengikuti `chat/partials/sidebar.blade.php`:
+/// avatar 32, nama 15 bold, judul produk 14 bold (2 baris), preview 13,
+/// waktu 12, dan badge belum dibaca kecil di samping waktu.
 class _ChatListTile extends StatelessWidget {
   const _ChatListTile({
     required this.chat,
@@ -322,158 +359,168 @@ class _ChatListTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Avatar lawan bicara dengan unread badge
-            SizedBox(
-              width: 44,
-              height: 44,
-              child: Stack(
-                children: [
-                  _Avatar(url: otherAvatar, size: 44),
-
-                  // Unread badge di kanan atas avatar
-                  if (hasUnread)
-                    Positioned(
-                      top: -2,
-                      right: -2,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: AppColors.errorBase,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.surfacePage,
-                            width: 2,
-                          ),
-                        ),
-                        constraints: const BoxConstraints(
-                          minWidth: 18,
-                          minHeight: 18,
-                        ),
-                        child: Center(
-                          child: Text(
-                            '${chat.unreadCount}',
-                            style: AppTextStyles.caption().copyWith(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textOnDark,
-                              height: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: _Avatar(url: otherAvatar, size: 32),
             ),
-            const SizedBox(width: 12),
-
-            // Info chat
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Nama + waktu
+                  // Nama + waktu + jumlah belum dibaca
                   Row(
                     children: [
                       Expanded(
                         child: Text(
                           otherUserName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.label().copyWith(
                             fontSize: 15,
-                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
                           ),
                         ),
                       ),
-                      Text(
-                        chat.lastTimeLabel,
-                        style: AppTextStyles.caption()
-                            .copyWith(color: AppColors.textSecondary),
-                      ),
+                      if (hasUnread) ...[
+                        const SizedBox(width: 6),
+                        _UnreadBadge(count: chat.unreadCount),
+                      ],
+                      if (chat.lastTimeLabel.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          chat.lastTimeLabel,
+                          style: AppTextStyles.caption().copyWith(
+                            fontSize: 12,
+                            height: 1.2,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
                     ],
-                  ),
-                  const SizedBox(height: 4),
-
-                  // Nama produk
-                  Text(
-                    chat.product.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.caption().copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
                   ),
                   const SizedBox(height: 2),
 
-                  // Preview pesan terakhir
-                  if (previewText != null)
-                    Text(
-                      previewText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.caption().copyWith(
-                        color: hasUnread
-                            ? AppColors.textPrimary
-                            : AppColors.textSecondary,
-                        fontWeight:
-                            hasUnread ? FontWeight.w600 : FontWeight.w400,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            const SizedBox(width: 8),
-
-            // Product thumbnail
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                width: 48,
-                height: 48,
-                color: AppColors.neutral200,
-                child: (chat.product.primaryImage?.isNotEmpty ?? false)
-                    ? Image.network(
-                        chat.product.primaryImage!,
-                        fit: BoxFit.cover,
-                        loadingBuilder: (_, child, loadingProgress) {
-                          if (loadingProgress == null) return child;
-                          return Center(
-                            child: SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                value: loadingProgress.expectedTotalBytes !=
-                                        null
-                                    ? loadingProgress.cumulativeBytesLoaded /
-                                        loadingProgress.expectedTotalBytes!
-                                    : null,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Judul produk (web: text-sm font-bold, 2 baris)
+                            Text(
+                              chat.product.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.label().copyWith(
+                                fontSize: 14,
+                                height: 1.3,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
                               ),
                             ),
-                          );
-                        },
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.image_outlined,
-                          size: 24,
-                          color: AppColors.neutral400,
+                            const SizedBox(height: 4),
+
+                            // Preview pesan terakhir (web: text-[13px])
+                            if (previewText != null)
+                              Text(
+                                previewText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.caption().copyWith(
+                                  fontSize: 13,
+                                  height: 1.35,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                          ],
                         ),
-                      )
-                    : const Icon(
-                        Icons.image_outlined,
-                        size: 24,
-                        color: AppColors.neutral400,
                       ),
+                      if (chat.latestOffer != null) ...[
+                        const SizedBox(width: 8),
+                        _OfferBadge(offer: chat.latestOffer!),
+                      ],
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Badge jumlah pesan belum dibaca (h-4 min-w-4, bg error, teks 10).
+class _UnreadBadge extends StatelessWidget {
+  const _UnreadBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 16,
+      constraints: const BoxConstraints(minWidth: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: AppColors.errorBase,
+        borderRadius: BorderRadius.all(Radius.circular(999)),
+      ),
+      child: Text(
+        '$count',
+        style: AppTextStyles.caption().copyWith(
+          fontSize: 10,
+          height: 1,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textOnDark,
+        ),
+      ),
+    );
+  }
+}
+
+/// Penanda status tawaran terakhir (lingkaran 24px, ikon putih).
+class _OfferBadge extends StatelessWidget {
+  const _OfferBadge({required this.offer});
+
+  final OfferModel offer;
+
+  @override
+  Widget build(BuildContext context) {
+    late final Color color;
+    late final IconData icon;
+    switch (offer.status) {
+      case OfferStatus.pending:
+        color = AppColors.warningBase;
+        icon = Icons.schedule_rounded;
+      case OfferStatus.accepted:
+        color = AppColors.successBase;
+        icon = Icons.check_rounded;
+      case OfferStatus.rejected:
+        color = AppColors.errorBase;
+        icon = Icons.close_rounded;
+      case OfferStatus.cancelled:
+        color = AppColors.neutral400;
+        icon = Icons.remove_rounded;
+    }
+
+    return Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      child: Icon(icon, size: 14, color: AppColors.textOnDark),
     );
   }
 }
@@ -493,7 +540,6 @@ class _Avatar extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.neutral300,
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.borderDefault),
       ),
       child: Icon(
         Icons.person,

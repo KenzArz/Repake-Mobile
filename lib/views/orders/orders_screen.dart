@@ -438,118 +438,173 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final isBuyer = order.isBuyer(_userId);
     final counterpart = isBuyer ? order.seller : order.buyer;
     final actions = _actionButtons(order);
+    final negotiated = order.product.price > order.hargaFinal;
+    final note = _orderNote(order, isBuyer: isBuyer);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.borderDefault),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Header kartu: lawan transaksi, tanggal, badge status.
+            Container(
+              padding: const EdgeInsets.only(bottom: 12),
+              decoration: const BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: AppColors.neutral100),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    '${order.counterpartLabel(_userId)}:',
+                    style: AppTextStyles.caption().copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.neutral400,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _CounterpartyAvatar(
+                    url: counterpart.avatarUrl,
+                    name: counterpart.name,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      counterpart.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.label().copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '•',
+                    style: AppTextStyles.caption()
+                        .copyWith(color: AppColors.neutral300),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    order.createdAtLabel,
+                    style: AppTextStyles.caption().copyWith(
+                      fontSize: 11,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _statusBadge(order),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Body: thumbnail, judul, harga deal, catatan.
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _thumbnail(order.product.coverImageUrl),
-                const SizedBox(width: 12),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        order.product.title,
-                        maxLines: 2,
+                        order.product.title.isEmpty
+                            ? 'Produk tidak tersedia'
+                            : order.product.title,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.label()
-                            .copyWith(fontWeight: FontWeight.w700),
+                        style: AppTextStyles.label().copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        order.hargaFinalFormatted,
-                        style: AppTextStyles.label()
-                            .copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 6),
                       Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
+                        spacing: 8,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          _statusBadge(order),
-                          if (order.completionLabel != null)
-                            _neutralBadge(order.completionLabel!),
+                          Text(
+                            'Harga Deal',
+                            style: AppTextStyles.caption().copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          Text(
+                            order.hargaFinalFormatted,
+                            style: AppTextStyles.label().copyWith(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          if (negotiated)
+                            Text(
+                              _rupiah(order.product.price),
+                              style: AppTextStyles.caption().copyWith(
+                                fontSize: 12,
+                                color: AppColors.neutral400,
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
                         ],
                       ),
+                      if (note != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          note,
+                          style: AppTextStyles.caption().copyWith(
+                            fontSize: 11,
+                            height: 1.35,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                      if (order.isCancelled &&
+                          (order.cancelReason?.isNotEmpty ?? false)) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Alasan: ${order.cancelReason}',
+                          style: AppTextStyles.caption()
+                              .copyWith(color: AppColors.errorShade),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            const Divider(height: 1, color: AppColors.borderDefault),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Icon(
-                  Icons.person_outline,
-                  size: 15,
-                  color: AppColors.textMuted,
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    '${order.counterpartLabel(_userId)}: ${counterpart.name}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.caption()
-                        .copyWith(color: AppColors.textSecondary),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  order.createdAtLabel,
-                  style: AppTextStyles.caption().copyWith(
-                    color: AppColors.textMuted,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-            if (order.isCancelled &&
-                (order.cancelReason?.isNotEmpty ?? false)) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Alasan: ${order.cancelReason}',
-                style: AppTextStyles.caption()
-                    .copyWith(color: AppColors.errorShade),
-              ),
-            ],
+
             if (actions.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: actions),
-            ],
-            if (order.isCompleted && order.hasReviewed) ...[
-              const SizedBox(height: 10),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.check_circle,
-                    size: 14,
-                    color: AppColors.successShade,
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.only(top: 12),
+                decoration: const BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: AppColors.neutral100),
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Sudah diulas',
-                    style: AppTextStyles.caption().copyWith(
-                      color: AppColors.successShade,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+                ),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(spacing: 8, runSpacing: 8, children: actions),
+                ),
               ),
             ],
           ],
@@ -558,28 +613,84 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 
+  /// Catatan kecil di bawah harga, mengikuti `order-card.blade.php`.
+  String? _orderNote(OrderModel order, {required bool isBuyer}) {
+    final completedAt = order.completedAt;
+    if (order.isCompleted && completedAt != null) {
+      final buffer = StringBuffer(
+        'Selesai pada ${_formatDateTime(completedAt)} WIB',
+      );
+      if (order.completionType == 'stock_available') {
+        buffer.write(' · stok masih tersedia');
+      }
+      if (order.completedBy == 'buyer') {
+        buffer.write(' · dikonfirmasi pembeli');
+      }
+      return buffer.toString();
+    }
+    if (!isBuyer && order.isAgreed) {
+      return 'Sudah COD? Konfirmasi "Barang Diterima" agar transaksi selesai '
+          'dan bisa diulas.';
+    }
+    return null;
+  }
+
+  /// `12 Des 2026, 14.05` (WIB) untuk catatan penyelesaian.
+  String _formatDateTime(DateTime value) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    final local = value.toLocal();
+    final month = months[local.month - 1];
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '${local.day} $month ${local.year}, $hour.$minute';
+  }
+
+  /// `Rp 1.150.000` untuk harga asli yang dicoret.
+  String _rupiah(int value) {
+    final digits = value.toString().replaceAllMapped(
+          RegExp(r'\B(?=(\d{3})+(?!\d))'),
+          (_) => '.',
+        );
+    return 'Rp $digits';
+  }
+
   Widget _thumbnail(String? url) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: SizedBox(
-        width: 64,
-        height: 64,
-        child: (url == null || url.isEmpty)
-            ? _thumbnailFallback()
-            : Image.network(
-                url,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _thumbnailFallback(),
-              ),
+    return Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        color: AppColors.neutral100,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.neutral200),
       ),
+      clipBehavior: Clip.antiAlias,
+      child: (url == null || url.isEmpty)
+          ? _thumbnailFallback()
+          : Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _thumbnailFallback(),
+            ),
     );
   }
 
   Widget _thumbnailFallback() {
-    return Container(
-      color: AppColors.neutral100,
-      child: const Icon(
-        Icons.image_not_supported_outlined,
+    return const Center(
+      child: Icon(
+        Icons.image_outlined,
         size: 24,
         color: AppColors.neutral400,
       ),
@@ -588,50 +699,52 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   Widget _statusBadge(OrderModel order) {
     Color background = AppColors.neutral100;
-    Color foreground = AppColors.textSecondary;
+    Color border = AppColors.neutral200;
+    Color foreground = AppColors.neutral700;
+    Color dot = AppColors.neutral400;
     if (order.isAgreed) {
       background = AppColors.warningTint;
+      border = AppColors.warningBase.withValues(alpha: 0.5);
       foreground = AppColors.warningShade;
+      dot = AppColors.warningBase;
     } else if (order.isCompleted) {
       background = AppColors.successTint;
+      border = AppColors.successBase.withValues(alpha: 0.5);
       foreground = AppColors.successShade;
+      dot = AppColors.successBase;
     } else if (order.isCancelled) {
       background = AppColors.errorTint;
+      border = AppColors.errorBase.withValues(alpha: 0.5);
       foreground = AppColors.errorShade;
+      dot = AppColors.errorBase;
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: border),
       ),
-      child: Text(
-        order.statusLabel,
-        style: AppTextStyles.smallLabel().copyWith(
-          fontSize: 11,
-          height: 1.3,
-          fontWeight: FontWeight.w700,
-          color: foreground,
-        ),
-      ),
-    );
-  }
-
-  Widget _neutralBadge(String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.neutral100,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: AppTextStyles.smallLabel().copyWith(
-          fontSize: 11,
-          height: 1.3,
-          color: AppColors.textSecondary,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            order.statusLabel,
+            style: AppTextStyles.smallLabel().copyWith(
+              fontSize: 11,
+              height: 1.4,
+              fontWeight: FontWeight.w700,
+              color: foreground,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -644,7 +757,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     if (order.isAgreed) {
       if (isBuyer) {
         buttons.add(_actionButton(
-          'Konfirmasi Terima',
+          'Barang Diterima',
           filled: true,
           onTap: () => _confirmReceipt(order),
         ));
@@ -673,9 +786,40 @@ class _OrdersScreenState extends State<OrdersScreen> {
         'Beri Ulasan',
         onTap: () => _review(order),
       ));
+    } else if (order.isCompleted && order.hasReviewed) {
+      buttons.add(_reviewedBadge());
     }
 
     return buttons;
+  }
+
+  /// Penanda "Sudah Diulas" (web: chip netral dengan bintang amber).
+  Widget _reviewedBadge() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.neutral100,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            '★',
+            style: TextStyle(fontSize: 12, color: AppColors.ratingYellow),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            'Sudah Diulas',
+            style: AppTextStyles.smallLabel().copyWith(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _actionButton(
@@ -1116,6 +1260,44 @@ class _ReviewDialogState extends State<_ReviewDialog> {
               : const Text('Kirim'),
         ),
       ],
+    );
+  }
+}
+
+/// Avatar lawan transaksi 24px (web: `avatar size="xs"`) dengan fallback
+/// ikon orang bila URL kosong / gagal dimuat.
+class _CounterpartyAvatar extends StatelessWidget {
+  const _CounterpartyAvatar({required this.url, required this.name});
+
+  final String? url;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = url;
+    final fallback = Container(
+      width: 24,
+      height: 24,
+      color: AppColors.neutral200,
+      child: const Icon(Icons.person, size: 14, color: AppColors.neutral500),
+    );
+
+    return Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        color: AppColors.neutral200,
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.neutral200),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: (imageUrl == null || imageUrl.isEmpty)
+          ? fallback
+          : Image.network(
+              imageUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => fallback,
+            ),
     );
   }
 }

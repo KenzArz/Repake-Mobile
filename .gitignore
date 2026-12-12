@@ -7,6 +7,7 @@ build/
 .flutter-plugins
 .flutter-plugins-dependencies
 coverage/
+# Artefak build Android/iOS: jangan pernah di-commit.
 *.apk
 *.ipa
 **/GeneratedPluginRegistrant.*
