@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -46,6 +47,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   bool _showAttachMenu = false;
   bool _pickingImage = false;
   final List<_PendingChatImage> _pendingImages = [];
+  int _activeImageIndex = 0;
   int _lastMessageCount = -1;
 
   @override
@@ -301,13 +303,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       _showSnack(
         files.length > remaining
             ? 'Maksimal 20 foto sekali kirim.'
-            : 'Total ukuran foto melebihi 25 MB. Coba pilih lebih sedikit.',
+            : 'Foto tidak bisa ditambahkan. Periksa jumlah atau ukurannya.',
         type: AppToastType.warning,
       );
       return;
     }
 
-    setState(() => _pendingImages.addAll(accepted));
+    final startIndex = _pendingImages.length;
+    setState(() {
+      _pendingImages.addAll(accepted);
+      _activeImageIndex = startIndex;
+    });
 
     if (skipped > 0 || files.length > remaining) {
       _showSnack(
@@ -317,9 +323,32 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
+  /// Pilih foto yang ditampilkan besar di panel pratinjau.
+  void _selectPendingImage(int index) {
+    if (index < 0 || index >= _pendingImages.length) return;
+    setState(() => _activeImageIndex = index);
+  }
+
+  void _clearPendingImages() {
+    if (_pendingImages.isEmpty) return;
+    setState(() {
+      _pendingImages.clear();
+      _activeImageIndex = 0;
+    });
+  }
+
   void _removePendingImage(int index) {
     if (index < 0 || index >= _pendingImages.length) return;
-    setState(() => _pendingImages.removeAt(index));
+
+    setState(() {
+      _pendingImages.removeAt(index);
+      if (index < _activeImageIndex) _activeImageIndex--;
+      if (_pendingImages.isEmpty) {
+        _activeImageIndex = 0;
+      } else if (_activeImageIndex >= _pendingImages.length) {
+        _activeImageIndex = _pendingImages.length - 1;
+      }
+    });
   }
 
   Future<void> _editPendingImage(int index) async {
@@ -560,24 +589,29 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       ),
       body: Column(
         children: [
-          // Product card selalu tampil; badge/aksi hanya bila ada offer.
-          ProductCardChat(
-            chat: chat,
-            offer: activeOffer?.offerData,
-            currentUserId: currentUserId,
-            onTap: () {
-              // Detail produk ditangani modul lain; no-op di sini.
-            },
-            onAccept: canRespondToOffer
-                ? () => _handleAction(_controller.acceptOffer(activeOfferId))
-                : null,
-            onReject: canRespondToOffer
-                ? () => _handleAction(_controller.rejectOffer(activeOfferId))
-                : null,
-          ),
+          if (_pendingImages.isEmpty) ...[
+            // Product card selalu tampil; badge/aksi hanya bila ada offer.
+            ProductCardChat(
+              chat: chat,
+              offer: activeOffer?.offerData,
+              currentUserId: currentUserId,
+              onTap: () {
+                // Detail produk ditangani modul lain; no-op di sini.
+              },
+              onAccept: canRespondToOffer
+                  ? () => _handleAction(_controller.acceptOffer(activeOfferId))
+                  : null,
+              onReject: canRespondToOffer
+                  ? () => _handleAction(_controller.rejectOffer(activeOfferId))
+                  : null,
+            ),
 
-          // Chat messages
-          Expanded(child: _buildMessages(currentUserId, isSeller)),
+            // Chat messages
+            Expanded(child: _buildMessages(currentUserId, isSeller)),
+          ] else
+            // Pratinjau lampiran menggantikan produk + daftar pesan,
+            // sama seperti panel pratinjau di website.
+            Expanded(child: _buildAttachmentPreview()),
 
           // Input area
           _buildInputArea(),
@@ -679,103 +713,204 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  Widget _buildPendingStrip() {
-    return SizedBox(
-      height: 66,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _pendingImages.length + 1,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          if (index == _pendingImages.length) {
-            return InkWell(
-              onTap: _pickingImage ? null : _onAttachImage,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 66,
-                height: 66,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.borderDefault),
-                  color: AppColors.neutral100,
-                ),
-                child: const Icon(
-                  Icons.add_photo_alternate_outlined,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            );
-          }
+  /// Panel pratinjau lampiran: gambar besar + aksi Edit/Hapus,
+  /// mengikuti panel pratinjau website dengan gaya mobile.
+  Widget _buildAttachmentPreview() {
+    final index = _activeImageIndex.clamp(0, _pendingImages.length - 1).toInt();
+    final item = _pendingImages[index];
 
-          final item = _pendingImages[index];
-          return SizedBox(
-            width: 66,
-            height: 66,
-            child: Stack(
+    return Container(
+      color: AppColors.surfaceElevated,
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: const BoxDecoration(
+              color: AppColors.surfaceElevated,
+              border: Border(
+                bottom: BorderSide(color: AppColors.borderDefault),
+              ),
+            ),
+            child: Row(
               children: [
-                Positioned.fill(
-                  child: GestureDetector(
-                    onTap: () => _editPendingImage(index),
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.borderDefault),
-                        color: AppColors.neutral100,
-                      ),
-                      child: Image.file(
-                        File(item.path),
-                        fit: BoxFit.cover,
-                        cacheWidth: 200,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.broken_image_outlined,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
+                _PreviewCircleButton(
+                  icon: Icons.close_rounded,
+                  tooltip: 'Buang semua foto',
+                  onTap: _clearPendingImages,
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.neutral100,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${index + 1} / ${_pendingImages.length}',
+                    style: AppTextStyles.caption().copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ),
-                Positioned(
-                  top: 2,
-                  right: 2,
-                  child: GestureDetector(
-                    onTap: () => _removePendingImage(index),
-                    child: Container(
-                      width: 20,
-                      height: 20,
-                      decoration: const BoxDecoration(
-                        color: Colors.black54,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.close,
-                        size: 14,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
+                const Spacer(),
+                _PreviewActionButton(
+                  icon: Icons.edit_outlined,
+                  label: 'Edit',
+                  background: AppColors.charcoal,
+                  foreground: Colors.white,
+                  onTap: () => _editPendingImage(index),
                 ),
-                Positioned(
-                  bottom: 2,
-                  right: 2,
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: AppColors.charcoal.withValues(alpha: 0.8),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.edit,
-                      size: 12,
-                      color: Colors.white,
-                    ),
-                  ),
+                const SizedBox(width: 8),
+                _PreviewActionButton(
+                  icon: Icons.delete_outline_rounded,
+                  label: 'Hapus',
+                  background: AppColors.errorTint,
+                  foreground: AppColors.errorShade,
+                  onTap: () => _removePendingImage(index),
                 ),
               ],
             ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SizedBox.expand(
+                child: Image.file(
+                  File(item.path),
+                  fit: BoxFit.contain,
+                  cacheWidth: 1400,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (_, __, ___) => Center(
+                    child: Text(
+                      'Foto tidak bisa ditampilkan.',
+                      style: AppTextStyles.body().copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPendingStrip() {
+    return SizedBox(
+      height: 64,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var index = 0; index < _pendingImages.length; index++)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        right: index == _pendingImages.length - 1 ? 0 : 8,
+                      ),
+                      child: _buildPendingThumb(index),
+                    ),
+                  const SizedBox(width: 8),
+                  _buildAddPhotoTile(),
+                ],
+              ),
+            ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildPendingThumb(int index) {
+    final item = _pendingImages[index];
+    final active = index == _activeImageIndex;
+
+    return SizedBox(
+      width: 64,
+      height: 64,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => _selectPendingImage(index),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: active ? AppColors.lime500 : AppColors.borderDefault,
+                    width: active ? 2.5 : 1,
+                  ),
+                  color: AppColors.neutral100,
+                ),
+                child: Image.file(
+                  File(item.path),
+                  fit: BoxFit.cover,
+                  cacheWidth: 200,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.broken_image_outlined,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 2,
+            left: 2,
+            child: GestureDetector(
+              onTap: () => _removePendingImage(index),
+              child: Container(
+                width: 20,
+                height: 20,
+                decoration: const BoxDecoration(
+                  color: Colors.black54,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.close, size: 14, color: Colors.white),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAddPhotoTile() {
+    return GestureDetector(
+      onTap: _pickingImage ? null : _onAttachImage,
+      child: CustomPaint(
+        painter: _DashedBorderPainter(
+          color: AppColors.neutral400,
+          radius: 12,
+          strokeWidth: 1.4,
+        ),
+        child: Container(
+          width: 64,
+          height: 64,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.neutral50,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(
+            Icons.add_rounded,
+            size: 24,
+            color: AppColors.textSecondary,
+          ),
+        ),
       ),
     );
   }
@@ -1092,4 +1227,134 @@ class _PendingChatImage {
 
   final String path;
   final String name;
+}
+
+/// Tombol bulat di bar aksi panel pratinjau lampiran.
+class _PreviewCircleButton extends StatelessWidget {
+  const _PreviewCircleButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: const BoxDecoration(
+            color: AppColors.neutral100,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 20, color: AppColors.textPrimary),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tombol berlabel di panel pratinjau (Edit/Hapus).
+class _PreviewActionButton extends StatelessWidget {
+  const _PreviewActionButton({
+    required this.icon,
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color background;
+  final Color foreground;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: foreground),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: AppTextStyles.smallLabel().copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Border putus-putus untuk petak "tambah foto".
+class _DashedBorderPainter extends CustomPainter {
+  const _DashedBorderPainter({
+    required this.color,
+    required this.radius,
+    this.strokeWidth = 1,
+  });
+
+  final Color color;
+  final double radius;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Offset.zero & size,
+          Radius.circular(radius),
+        ),
+      );
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    const dash = 5.0;
+    const gap = 4.0;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        canvas.drawPath(
+          metric.extractPath(
+            distance,
+            math.min(distance + dash, metric.length),
+          ),
+          paint,
+        );
+        distance += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.radius != radius ||
+        oldDelegate.strokeWidth != strokeWidth;
+  }
 }
